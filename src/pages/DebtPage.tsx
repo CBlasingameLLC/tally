@@ -6,8 +6,10 @@ import { DisclaimerNote } from "../components/Disclaimer";
 import {
   deleteDebt,
   setDebtStatus,
+  updateDebt,
   useDebt,
 } from "../features/debts/api";
+import type { Debt, DebtDirection, InterestType } from "../db/models";
 import {
   addPayment,
   deletePayment,
@@ -40,6 +42,7 @@ export function DebtPage() {
   const navigate = useNavigate();
   const [addingPayment, setAddingPayment] = useState(false);
   const [showPlan, setShowPlan] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   const accrued = useMemo(() => {
     if (!debt) return 0;
@@ -75,7 +78,19 @@ export function DebtPage() {
 
   return (
     <div className="app">
-      <Header title={debt.description || "Debt"} back />
+      <Header
+        title={debt.description || "Debt"}
+        back
+        right={
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => setEditing(true)}
+          >
+            Edit
+          </button>
+        }
+      />
       <main className="app-main">
         <section className="card summary-card">
           <div
@@ -189,7 +204,132 @@ export function DebtPage() {
           onClose={() => setShowPlan(false)}
         />
       )}
+      {editing && (
+        <EditDebtModal debt={debt} onClose={() => setEditing(false)} />
+      )}
     </div>
+  );
+}
+
+function EditDebtModal({ debt, onClose }: { debt: Debt; onClose: () => void }) {
+  const [direction, setDirection] = useState<DebtDirection>(debt.direction);
+  const [amount, setAmount] = useState((debt.principalCents / 100).toFixed(2));
+  const [description, setDescription] = useState(debt.description ?? "");
+  const [interestType, setInterestType] = useState<InterestType>(
+    debt.interestType,
+  );
+  const [ratePercent, setRatePercent] = useState(
+    debt.interestRate ? String(debt.interestRate * 100) : "",
+  );
+  const [periods, setPeriods] = useState(
+    String(debt.compoundPeriodsPerYear ?? 12),
+  );
+  const [error, setError] = useState("");
+
+  async function save() {
+    const principalCents = parseMoneyToCents(amount);
+    if (!principalCents || principalCents <= 0) {
+      setError("Enter an amount greater than zero.");
+      return;
+    }
+    await updateDebt(debt.id!, {
+      direction,
+      principalCents,
+      description: description.trim() || undefined,
+      interestType,
+      interestRate:
+        interestType === "none" ? undefined : Number(ratePercent) / 100 || 0,
+      compoundPeriodsPerYear:
+        interestType === "compound" ? Number(periods) || 12 : undefined,
+    });
+    onClose();
+  }
+
+  return (
+    <Modal title="Edit debt" onClose={onClose}>
+      <div className="field">
+        <label>Direction</label>
+        <div className="segmented">
+          <button
+            type="button"
+            className={direction === "owedToMe" ? "active" : ""}
+            onClick={() => setDirection("owedToMe")}
+          >
+            They owe me
+          </button>
+          <button
+            type="button"
+            className={direction === "iOwe" ? "active" : ""}
+            onClick={() => setDirection("iOwe")}
+          >
+            I owe them
+          </button>
+        </div>
+      </div>
+      <div className="field">
+        <label htmlFor="edit-amount">Amount</label>
+        <input
+          id="edit-amount"
+          className="num"
+          inputMode="decimal"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="edit-desc">Description (optional)</label>
+        <input
+          id="edit-desc"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label>Interest</label>
+        <div className="segmented">
+          {(["none", "simple", "compound"] as InterestType[]).map((t) => (
+            <button
+              type="button"
+              key={t}
+              className={interestType === t ? "active" : ""}
+              onClick={() => setInterestType(t)}
+            >
+              {t[0].toUpperCase() + t.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
+      {interestType !== "none" && (
+        <div className="field-row">
+          <div className="field">
+            <label htmlFor="edit-rate">Annual rate (%)</label>
+            <input
+              id="edit-rate"
+              className="num"
+              inputMode="decimal"
+              value={ratePercent}
+              onChange={(e) => setRatePercent(e.target.value)}
+            />
+          </div>
+          {interestType === "compound" && (
+            <div className="field">
+              <label htmlFor="edit-periods">Compounds/yr</label>
+              <input
+                id="edit-periods"
+                className="num"
+                inputMode="numeric"
+                value={periods}
+                onChange={(e) => setPeriods(e.target.value)}
+              />
+            </div>
+          )}
+        </div>
+      )}
+      {error && <p style={{ color: "var(--negative)" }}>{error}</p>}
+      <button type="button" className="btn primary block" onClick={save}>
+        Save changes
+      </button>
+    </Modal>
   );
 }
 

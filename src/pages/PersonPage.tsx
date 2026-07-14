@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Header } from "../components/Header";
 import { Modal } from "../components/Modal";
 import { DisclaimerNote } from "../components/Disclaimer";
-import { deletePerson, usePerson } from "../features/people/api";
+import { deletePerson, updatePerson, usePerson } from "../features/people/api";
 import { addDebt, useDebtsForPerson } from "../features/debts/api";
 import { addReceipt } from "../features/receipts/api";
 import { ReceiptCapture, type CapturedReceipt } from "../components/ReceiptCapture";
@@ -14,7 +14,7 @@ import {
 } from "../features/balances";
 import { useSettings } from "../features/settings";
 import { formatMoney, formatDate, parseMoneyToCents } from "../lib/format";
-import type { Debt, DebtDirection, InterestType } from "../db/models";
+import type { Debt, DebtDirection, InterestType, Person } from "../db/models";
 
 function DebtRow({ debt, currency }: { debt: Debt; currency: string }) {
   const paid = usePaymentsTotal(debt.id) ?? 0;
@@ -52,6 +52,7 @@ export function PersonPage() {
   const currency = settings?.defaultCurrency ?? "USD";
   const navigate = useNavigate();
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   if (personId === undefined) return null;
 
@@ -69,7 +70,21 @@ export function PersonPage() {
 
   return (
     <div className="app">
-      <Header title={person?.name ?? "Person"} back />
+      <Header
+        title={person?.name ?? "Person"}
+        back
+        right={
+          person && (
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => setEditing(true)}
+            >
+              Edit
+            </button>
+          )
+        }
+      />
       <main className="app-main">
         <section className="card summary-card">
           <div className={`net ${net === 0 ? "" : net > 0 ? "pos" : "neg"}`}>
@@ -114,7 +129,56 @@ export function PersonPage() {
           onClose={() => setAdding(false)}
         />
       )}
+      {editing && person && (
+        <EditPersonModal person={person} onClose={() => setEditing(false)} />
+      )}
     </div>
+  );
+}
+
+function EditPersonModal({
+  person,
+  onClose,
+}: {
+  person: Person;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(person.name);
+  const [note, setNote] = useState(person.note ?? "");
+
+  async function save() {
+    if (!name.trim()) return;
+    await updatePerson(person.id!, {
+      name: name.trim(),
+      note: note.trim() || undefined,
+    });
+    onClose();
+  }
+
+  return (
+    <Modal title="Edit person" onClose={onClose}>
+      <div className="field">
+        <label htmlFor="edit-name">Name</label>
+        <input
+          id="edit-name"
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && save()}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="edit-note">Note (optional)</label>
+        <input
+          id="edit-note"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </div>
+      <button type="button" className="btn primary block" onClick={save}>
+        Save changes
+      </button>
+    </Modal>
   );
 }
 

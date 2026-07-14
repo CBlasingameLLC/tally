@@ -140,6 +140,7 @@ function AddPersonModal({ onClose }: { onClose: () => void }) {
           autoFocus
           value={name}
           onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && save()}
           placeholder="e.g. Alex Rivera"
         />
       </div>
