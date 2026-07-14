@@ -1,0 +1,12 @@
+node_modules
+dist
+dev-dist
+coverage
+*.local
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+
+# Capacitor native projects (added in the wrap phase)
+ios
+android
