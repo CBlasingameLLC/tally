@@ -1,0 +1,267 @@
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { Header } from "../components/Header";
+import { Modal } from "../components/Modal";
+import { DisclaimerNote } from "../components/Disclaimer";
+import { deletePerson, usePerson } from "../features/people/api";
+import { addDebt, useDebtsForPerson } from "../features/debts/api";
+import {
+  debtOutstandingCents,
+  usePaymentsTotal,
+  usePersonNetCents,
+} from "../features/balances";
+import { useSettings } from "../features/settings";
+import { formatMoney, formatDate, parseMoneyToCents } from "../lib/format";
+import type { Debt, DebtDirection, InterestType } from "../db/models";
+
+function DebtRow({ debt, currency }: { debt: Debt; currency: string }) {
+  const paid = usePaymentsTotal(debt.id) ?? 0;
+  const outstanding = debtOutstandingCents(debt, paid);
+  const settled = debt.status === "settled";
+  return (
+    <Link className="row" to={`/debt/${debt.id}`}>
+      <span className="grow">
+        <span className="title">
+          {debt.description || (debt.direction === "owedToMe" ? "Loan" : "Borrowed")}
+        </span>
+        <br />
+        <span className="meta">
+          {debt.direction === "owedToMe" ? "They owe you" : "You owe them"}
+          {debt.interestType !== "none" && " · interest"}
+          {settled && " · settled"}
+        </span>
+      </span>
+      <span
+        className={`amount ${settled ? "" : debt.direction === "owedToMe" ? "pos" : "neg"}`}
+      >
+        {formatMoney(outstanding, currency)}
+      </span>
+    </Link>
+  );
+}
+
+export function PersonPage() {
+  const { id } = useParams();
+  const personId = id ? Number(id) : undefined;
+  const person = usePerson(personId);
+  const debts = useDebtsForPerson(personId);
+  const net = usePersonNetCents(personId) ?? 0;
+  const settings = useSettings();
+  const currency = settings?.defaultCurrency ?? "USD";
+  const navigate = useNavigate();
+  const [adding, setAdding] = useState(false);
+
+  if (personId === undefined) return null;
+
+  async function remove() {
+    if (!person) return;
+    if (
+      confirm(
+        `Delete ${person.name} and all their debts? This can't be undone.`,
+      )
+    ) {
+      await deletePerson(personId!);
+      navigate("/");
+    }
+  }
+
+  return (
+    <div className="app">
+      <Header title={person?.name ?? "Person"} back />
+      <main className="app-main">
+        <section className="card summary-card">
+          <div className={`net ${net === 0 ? "" : net > 0 ? "pos" : "neg"}`}>
+            {formatMoney(Math.abs(net), currency)}
+          </div>
+          <div className="sub">
+            {net === 0
+              ? "Settled up"
+              : net > 0
+                ? `${person?.name ?? "They"} owes you`
+                : `You owe ${person?.name ?? "them"}`}
+          </div>
+        </section>
+
+        <div className="section-title">Debts</div>
+        {debts && debts.length > 0 ? (
+          <div className="list">
+            {debts.map((d) => (
+              <DebtRow key={d.id} debt={d} currency={currency} />
+            ))}
+          </div>
+        ) : (
+          <div className="empty">
+            <div className="big">🧾</div>
+            <p>No debts logged yet.</p>
+          </div>
+        )}
+
+        <button className="btn primary block" onClick={() => setAdding(true)}>
+          + Add a debt
+        </button>
+
+        <button className="btn danger block" onClick={remove}>
+          Delete person
+        </button>
+      </main>
+
+      {adding && (
+        <AddDebtModal
+          personId={personId}
+          currency={currency}
+          onClose={() => setAdding(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+function AddDebtModal({
+  personId,
+  currency,
+  onClose,
+}: {
+  personId: number;
+  currency: string;
+  onClose: () => void;
+}) {
+  const navigate = useNavigate();
+  const [direction, setDirection] = useState<DebtDirection>("owedToMe");
+  const [amount, setAmount] = useState("");
+  const [description, setDescription] = useState("");
+  const [interestType, setInterestType] = useState<InterestType>("none");
+  const [ratePercent, setRatePercent] = useState("");
+  const [periods, setPeriods] = useState("12");
+  const [error, setError] = useState("");
+
+  async function save() {
+    const principalCents = parseMoneyToCents(amount);
+    if (!principalCents || principalCents <= 0) {
+      setError("Enter an amount greater than zero.");
+      return;
+    }
+    const rate =
+      interestType === "none" ? undefined : Number(ratePercent) / 100 || 0;
+    const id = await addDebt({
+      personId,
+      direction,
+      principalCents,
+      currency,
+      openedAt: Date.now(),
+      description: description.trim() || undefined,
+      interestType,
+      interestRate: rate,
+      compoundPeriodsPerYear:
+        interestType === "compound" ? Number(periods) || 12 : undefined,
+    });
+    onClose();
+    navigate(`/debt/${id}`);
+  }
+
+  return (
+    <Modal title="Add a debt" onClose={onClose}>
+      <div className="field">
+        <label>Direction</label>
+        <div className="segmented">
+          <button
+            className={direction === "owedToMe" ? "active" : ""}
+            onClick={() => setDirection("owedToMe")}
+          >
+            They owe me
+          </button>
+          <button
+            className={direction === "iOwe" ? "active" : ""}
+            onClick={() => setDirection("iOwe")}
+          >
+            I owe them
+          </button>
+        </div>
+      </div>
+
+      <div className="field">
+        <label htmlFor="amount">Amount</label>
+        <input
+          id="amount"
+          className="num"
+          inputMode="decimal"
+          autoFocus
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          placeholder="0.00"
+        />
+      </div>
+
+      <div className="field">
+        <label htmlFor="desc">Description (optional)</label>
+        <input
+          id="desc"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="e.g. Concert tickets"
+        />
+      </div>
+
+      <div className="field">
+        <label>Interest</label>
+        <div className="segmented">
+          <button
+            className={interestType === "none" ? "active" : ""}
+            onClick={() => setInterestType("none")}
+          >
+            None
+          </button>
+          <button
+            className={interestType === "simple" ? "active" : ""}
+            onClick={() => setInterestType("simple")}
+          >
+            Simple
+          </button>
+          <button
+            className={interestType === "compound" ? "active" : ""}
+            onClick={() => setInterestType("compound")}
+          >
+            Compound
+          </button>
+        </div>
+      </div>
+
+      {interestType !== "none" && (
+        <>
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="rate">Annual rate (%)</label>
+              <input
+                id="rate"
+                className="num"
+                inputMode="decimal"
+                value={ratePercent}
+                onChange={(e) => setRatePercent(e.target.value)}
+                placeholder="5"
+              />
+            </div>
+            {interestType === "compound" && (
+              <div className="field">
+                <label htmlFor="periods">Compounds/yr</label>
+                <input
+                  id="periods"
+                  className="num"
+                  inputMode="numeric"
+                  value={periods}
+                  onChange={(e) => setPeriods(e.target.value)}
+                  placeholder="12"
+                />
+              </div>
+            )}
+          </div>
+          <DisclaimerNote />
+        </>
+      )}
+
+      {error && <p style={{ color: "var(--negative)" }}>{error}</p>}
+
+      <button className="btn primary block" onClick={save} style={{ marginTop: 12 }}>
+        Save debt
+      </button>
+    </Modal>
+  );
+}

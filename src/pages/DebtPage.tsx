@@ -1,0 +1,341 @@
+import { useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { Header } from "../components/Header";
+import { Modal } from "../components/Modal";
+import { DisclaimerNote } from "../components/Disclaimer";
+import {
+  deleteDebt,
+  setDebtStatus,
+  useDebt,
+} from "../features/debts/api";
+import {
+  addPayment,
+  deletePayment,
+  usePaymentsForDebt,
+} from "../features/payments/api";
+import { debtOutstandingCents, usePaymentsTotal } from "../features/balances";
+import { useSettings } from "../features/settings";
+import {
+  accruedInterestCents,
+  amortizationSchedule,
+} from "../lib/finance";
+import {
+  formatMoney,
+  formatDate,
+  formatPercent,
+  parseMoneyToCents,
+  toDateInputValue,
+  fromDateInputValue,
+} from "../lib/format";
+
+export function DebtPage() {
+  const { id } = useParams();
+  const debtId = id ? Number(id) : undefined;
+  const debt = useDebt(debtId);
+  const payments = usePaymentsForDebt(debtId);
+  const paidTotal = usePaymentsTotal(debtId) ?? 0;
+  const settings = useSettings();
+  const currency = settings?.defaultCurrency ?? debt?.currency ?? "USD";
+  const navigate = useNavigate();
+  const [addingPayment, setAddingPayment] = useState(false);
+  const [showPlan, setShowPlan] = useState(false);
+
+  const accrued = useMemo(() => {
+    if (!debt) return 0;
+    return accruedInterestCents(
+      debt.principalCents,
+      {
+        type: debt.interestType,
+        annualRate: debt.interestRate,
+        compoundPeriodsPerYear: debt.compoundPeriodsPerYear,
+      },
+      debt.openedAt,
+      Date.now(),
+    );
+  }, [debt]);
+
+  if (debtId === undefined) return null;
+  if (!debt) return null;
+
+  const outstanding = debtOutstandingCents(debt, paidTotal);
+  const dirLabel =
+    debt.direction === "owedToMe" ? "They owe you" : "You owe them";
+
+  async function remove() {
+    if (confirm("Delete this debt and its payments? This can't be undone.")) {
+      await deleteDebt(debtId!);
+      navigate(-1);
+    }
+  }
+
+  async function toggleSettled() {
+    await setDebtStatus(debtId!, debt!.status === "open" ? "settled" : "open");
+  }
+
+  return (
+    <div className="app">
+      <Header title={debt.description || "Debt"} back />
+      <main className="app-main">
+        <section className="card summary-card">
+          <div
+            className={`net ${debt.direction === "owedToMe" ? "pos" : "neg"}`}
+          >
+            {formatMoney(outstanding, currency)}
+          </div>
+          <div className="sub">
+            {dirLabel} · opened {formatDate(debt.openedAt)}
+          </div>
+          {debt.status === "settled" && (
+            <div style={{ marginTop: 8 }}>
+              <span className="pill">Settled</span>
+            </div>
+          )}
+        </section>
+
+        <section className="card">
+          <div className="section-title">Breakdown</div>
+          <BreakdownRow label="Principal" value={formatMoney(debt.principalCents, currency)} />
+          {debt.interestType !== "none" && (
+            <BreakdownRow
+              label={`Interest (${debt.interestType}, ${formatPercent(debt.interestRate ?? 0)}/yr)`}
+              value={formatMoney(accrued, currency)}
+            />
+          )}
+          <BreakdownRow label="Paid" value={`− ${formatMoney(paidTotal, currency)}`} />
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              paddingTop: 10,
+              marginTop: 6,
+              borderTop: "1px solid var(--border)",
+              fontWeight: 700,
+            }}
+          >
+            <span>Outstanding</span>
+            <span style={{ fontVariantNumeric: "tabular-nums" }}>
+              {formatMoney(outstanding, currency)}
+            </span>
+          </div>
+          {debt.interestType !== "none" && (
+            <div style={{ marginTop: 14 }}>
+              <button className="btn block" onClick={() => setShowPlan(true)}>
+                Build a payment plan
+              </button>
+            </div>
+          )}
+        </section>
+
+        <div className="section-title">Payments</div>
+        {payments && payments.length > 0 ? (
+          <div className="list">
+            {payments.map((p) => (
+              <div className="row" key={p.id}>
+                <span className="grow">
+                  <span className="title">{formatMoney(p.amountCents, currency)}</span>
+                  <br />
+                  <span className="meta">
+                    {formatDate(p.date)}
+                    {p.note ? ` · ${p.note}` : ""}
+                  </span>
+                </span>
+                <button
+                  className="btn ghost danger"
+                  aria-label="Delete payment"
+                  onClick={() => p.id && deletePayment(p.id)}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="muted" style={{ textAlign: "center" }}>
+            No payments recorded yet.
+          </p>
+        )}
+
+        <button
+          className="btn primary block"
+          onClick={() => setAddingPayment(true)}
+        >
+          + Record a payment
+        </button>
+
+        <button className="btn block" onClick={toggleSettled}>
+          {debt.status === "open" ? "Mark as settled" : "Reopen debt"}
+        </button>
+        <button className="btn danger block" onClick={remove}>
+          Delete debt
+        </button>
+      </main>
+
+      {addingPayment && (
+        <AddPaymentModal
+          debtId={debtId}
+          outstandingCents={outstanding}
+          currency={currency}
+          onClose={() => setAddingPayment(false)}
+        />
+      )}
+      {showPlan && (
+        <PaymentPlanModal
+          principalCents={outstanding > 0 ? outstanding : debt.principalCents}
+          annualRate={debt.interestRate ?? 0}
+          currency={currency}
+          onClose={() => setShowPlan(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+function BreakdownRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "space-between",
+        padding: "6px 0",
+      }}
+    >
+      <span className="muted">{label}</span>
+      <span style={{ fontVariantNumeric: "tabular-nums" }}>{value}</span>
+    </div>
+  );
+}
+
+function AddPaymentModal({
+  debtId,
+  outstandingCents,
+  currency,
+  onClose,
+}: {
+  debtId: number;
+  outstandingCents: number;
+  currency: string;
+  onClose: () => void;
+}) {
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState(toDateInputValue(Date.now()));
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+
+  async function save() {
+    const cents = parseMoneyToCents(amount);
+    if (!cents || cents <= 0) {
+      setError("Enter an amount greater than zero.");
+      return;
+    }
+    await addPayment(debtId, cents, fromDateInputValue(date), note);
+    onClose();
+  }
+
+  return (
+    <Modal title="Record a payment" onClose={onClose}>
+      <div className="field">
+        <label htmlFor="pay-amount">Amount</label>
+        <input
+          id="pay-amount"
+          className="num"
+          inputMode="decimal"
+          autoFocus
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          placeholder="0.00"
+        />
+        {outstandingCents > 0 && (
+          <button
+            className="btn ghost"
+            style={{ alignSelf: "flex-start" }}
+            onClick={() => setAmount((outstandingCents / 100).toFixed(2))}
+          >
+            Pay full balance ({formatMoney(outstandingCents, currency)})
+          </button>
+        )}
+      </div>
+      <div className="field">
+        <label htmlFor="pay-date">Date</label>
+        <input
+          id="pay-date"
+          type="date"
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="pay-note">Note (optional)</label>
+        <input
+          id="pay-note"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="e.g. Venmo"
+        />
+      </div>
+      {error && <p style={{ color: "var(--negative)" }}>{error}</p>}
+      <button className="btn primary block" onClick={save}>
+        Save payment
+      </button>
+    </Modal>
+  );
+}
+
+function PaymentPlanModal({
+  principalCents,
+  annualRate,
+  currency,
+  onClose,
+}: {
+  principalCents: number;
+  annualRate: number;
+  currency: string;
+  onClose: () => void;
+}) {
+  const [count, setCount] = useState("4");
+  const n = Math.max(1, Number(count) || 1);
+  const schedule = useMemo(
+    () => amortizationSchedule(principalCents, annualRate, n),
+    [principalCents, annualRate, n],
+  );
+  const totalPaid = schedule.reduce((s, i) => s + i.paymentCents, 0);
+
+  return (
+    <Modal title="Payment plan" onClose={onClose}>
+      <div className="field">
+        <label htmlFor="count">Number of monthly payments</label>
+        <input
+          id="count"
+          className="num"
+          inputMode="numeric"
+          value={count}
+          onChange={(e) => setCount(e.target.value)}
+        />
+      </div>
+      <p className="muted">
+        {formatMoney(principalCents, currency)} at {formatPercent(annualRate)}/yr
+        over {n} month{n === 1 ? "" : "s"} · total{" "}
+        {formatMoney(totalPaid, currency)}
+      </p>
+      <div className="list" style={{ marginTop: 10 }}>
+        {schedule.map((inst) => (
+          <div className="row" key={inst.index}>
+            <span className="grow">
+              <span className="title">Payment {inst.index}</span>
+              <br />
+              <span className="meta">
+                {formatMoney(inst.principalCents, currency)} principal ·{" "}
+                {formatMoney(inst.interestCents, currency)} interest
+              </span>
+            </span>
+            <span className="amount">
+              {formatMoney(inst.paymentCents, currency)}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div style={{ marginTop: 14 }}>
+        <DisclaimerNote />
+      </div>
+    </Modal>
+  );
+}
