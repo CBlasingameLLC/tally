@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Header } from "../components/Header";
 import { Modal } from "../components/Modal";
@@ -14,6 +14,7 @@ import {
   usePaymentsForDebt,
 } from "../features/payments/api";
 import { debtOutstandingCents, usePaymentsTotal } from "../features/balances";
+import { useReceiptForDebt, receiptObjectUrl } from "../features/receipts/api";
 import { useSettings } from "../features/settings";
 import {
   accruedInterestCents,
@@ -126,6 +127,8 @@ export function DebtPage() {
           )}
         </section>
 
+        <ReceiptView debtId={debtId} />
+
         <div className="section-title">Payments</div>
         {payments && payments.length > 0 ? (
           <div className="list">
@@ -187,6 +190,41 @@ export function DebtPage() {
         />
       )}
     </div>
+  );
+}
+
+function ReceiptView({ debtId }: { debtId: number }) {
+  const receipt = useReceiptForDebt(debtId);
+  const [url, setUrl] = useState<string>();
+
+  useEffect(() => {
+    if (!receipt) {
+      setUrl(undefined);
+      return;
+    }
+    const objectUrl = receiptObjectUrl(receipt.imageBlob);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [receipt]);
+
+  if (!receipt || !url) return null;
+
+  return (
+    <section className="card">
+      <div className="section-title">Receipt</div>
+      <img
+        src={url}
+        alt="Receipt"
+        data-testid="debt-receipt"
+        style={{
+          width: "100%",
+          maxHeight: 320,
+          objectFit: "contain",
+          borderRadius: 10,
+          border: "1px solid var(--border)",
+        }}
+      />
+    </section>
   );
 }
 

@@ -5,6 +5,8 @@ import { Modal } from "../components/Modal";
 import { DisclaimerNote } from "../components/Disclaimer";
 import { deletePerson, usePerson } from "../features/people/api";
 import { addDebt, useDebtsForPerson } from "../features/debts/api";
+import { addReceipt } from "../features/receipts/api";
+import { ReceiptCapture, type CapturedReceipt } from "../components/ReceiptCapture";
 import {
   debtOutstandingCents,
   usePaymentsTotal,
@@ -132,7 +134,15 @@ function AddDebtModal({
   const [interestType, setInterestType] = useState<InterestType>("none");
   const [ratePercent, setRatePercent] = useState("");
   const [periods, setPeriods] = useState("12");
+  const [receipt, setReceipt] = useState<CapturedReceipt | null>(null);
   const [error, setError] = useState("");
+
+  function onReceipt(captured: CapturedReceipt) {
+    setReceipt(captured);
+    const { amountCents, merchant } = captured.extracted;
+    if (amountCents && !amount) setAmount((amountCents / 100).toFixed(2));
+    if (merchant && !description) setDescription(merchant);
+  }
 
   async function save() {
     const principalCents = parseMoneyToCents(amount);
@@ -154,6 +164,13 @@ function AddDebtModal({
       compoundPeriodsPerYear:
         interestType === "compound" ? Number(periods) || 12 : undefined,
     });
+    if (receipt) {
+      await addReceipt({
+        debtId: id,
+        imageBlob: receipt.blob,
+        extracted: receipt.extracted,
+      });
+    }
     onClose();
     navigate(`/debt/${id}`);
   }
@@ -256,6 +273,8 @@ function AddDebtModal({
           <DisclaimerNote />
         </>
       )}
+
+      <ReceiptCapture onCapture={onReceipt} />
 
       {error && <p style={{ color: "var(--negative)" }}>{error}</p>}
 
