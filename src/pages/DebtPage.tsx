@@ -17,11 +17,24 @@ import {
 } from "../features/payments/api";
 import { debtOutstandingCents, usePaymentsTotal } from "../features/balances";
 import { useReceiptForDebt, receiptObjectUrl } from "../features/receipts/api";
+import {
+  addReminder,
+  completeReminder,
+  deleteReminder,
+  useRemindersForDebt,
+} from "../features/reminders/api";
 import { useSettings } from "../features/settings";
 import {
   accruedInterestCents,
   amortizationSchedule,
 } from "../lib/finance";
+import {
+  describeDue,
+  normalizeRecurrence,
+  recurrenceLabel,
+  reminderStatus,
+  type Recurrence,
+} from "../lib/reminders";
 import {
   formatMoney,
   formatDate,
@@ -143,6 +156,8 @@ export function DebtPage() {
         </section>
 
         <ReceiptView debtId={debtId} />
+
+        <RemindersCard debtId={debtId} />
 
         <div className="section-title">Payments</div>
         {payments && payments.length > 0 ? (
@@ -365,6 +380,139 @@ function ReceiptView({ debtId }: { debtId: number }) {
         }}
       />
     </section>
+  );
+}
+
+function RemindersCard({ debtId }: { debtId: number }) {
+  const reminders = useRemindersForDebt(debtId);
+  const [adding, setAdding] = useState(false);
+
+  return (
+    <section className="card">
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <div className="section-title" style={{ margin: 0 }}>
+          Reminders
+        </div>
+        <button className="btn ghost" onClick={() => setAdding(true)}>
+          + Add
+        </button>
+      </div>
+
+      {reminders && reminders.length > 0 ? (
+        <div className="list" style={{ marginTop: 10 }}>
+          {reminders.map((r) => {
+            const status = reminderStatus(r.dueDate);
+            const recurrence = normalizeRecurrence(r.recurrence);
+            return (
+              <div className="row" key={r.id}>
+                <span className="grow">
+                  <span
+                    className="title"
+                    style={
+                      status === "overdue"
+                        ? { color: "var(--negative)" }
+                        : undefined
+                    }
+                  >
+                    {describeDue(r.dueDate)}
+                  </span>
+                  <br />
+                  <span className="meta">
+                    {formatDate(r.dueDate)}
+                    {recurrence !== "none"
+                      ? ` · ${recurrenceLabel(recurrence).toLowerCase()}`
+                      : ""}
+                  </span>
+                </span>
+                <button
+                  className="btn ghost"
+                  aria-label="Mark reminder done"
+                  title={recurrence === "none" ? "Dismiss" : "Advance to next"}
+                  onClick={() => r.id && completeReminder(r.id)}
+                >
+                  ✓
+                </button>
+                <button
+                  className="btn ghost danger"
+                  aria-label="Delete reminder"
+                  onClick={() => r.id && deleteReminder(r.id)}
+                >
+                  ✕
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="muted" style={{ margin: "8px 0 0" }}>
+          No reminders. Add one to get a nudge when a payment is due.
+        </p>
+      )}
+
+      {adding && (
+        <AddReminderModal debtId={debtId} onClose={() => setAdding(false)} />
+      )}
+    </section>
+  );
+}
+
+function AddReminderModal({
+  debtId,
+  onClose,
+}: {
+  debtId: number;
+  onClose: () => void;
+}) {
+  const inAWeek = Date.now() + 7 * 86_400_000;
+  const [date, setDate] = useState(toDateInputValue(inAWeek));
+  const [recurrence, setRecurrence] = useState<Recurrence>("none");
+
+  async function save() {
+    if (!date) return;
+    await addReminder(debtId, fromDateInputValue(date), recurrence);
+    onClose();
+  }
+
+  return (
+    <Modal title="Set a reminder" onClose={onClose}>
+      <div className="field">
+        <label htmlFor="reminder-date">Remind me on</label>
+        <input
+          id="reminder-date"
+          type="date"
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label>Repeat</label>
+        <div className="segmented">
+          {(["none", "weekly", "monthly"] as Recurrence[]).map((r) => (
+            <button
+              type="button"
+              key={r}
+              className={recurrence === r ? "active" : ""}
+              onClick={() => setRecurrence(r)}
+            >
+              {r === "none" ? "Once" : r[0].toUpperCase() + r.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="muted" style={{ fontSize: "0.8rem" }}>
+        Reminders show up in the app. Turn on notifications in Settings to also
+        get a heads-up on this device.
+      </p>
+      <button className="btn primary block" onClick={save}>
+        Save reminder
+      </button>
+    </Modal>
   );
 }
 

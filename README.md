@@ -44,12 +44,15 @@ npm run preview  # serve the production build
 - **Phase 1 — Core ledger** ✅ people, debts, payments, running balances.
 - **Phase 2 — Interest + plans** ✅ simple/compound interest, amortization
   schedules (`src/lib/finance.ts`, tested).
-- **Phase 3 — Receipts** camera capture + on-device OCR (ML Kit native / web
+- **Phase 3 — Receipts** ✅ camera capture + on-device OCR (ML Kit native / web
   fallback) to pre-fill entries.
-- **Phase 4 — Reminders + export** local notifications; export/import ✅ (JSON).
+- **Phase 4 — Reminders + export** ✅ due-date reminders with an in-app due
+  list, opt-in web notifications, and a native-scheduler injection point for
+  the Capacitor phase; export/import (JSON).
 - **Phase 5 — Capacitor wrap** iOS + Android projects, native plugins, store
   metadata.
 
 See the project structure under `src/`: `db/` (models + Dexie), `lib/`
-(`finance`, `format`, `export`, `platform`), `features/` (people, debts,
-payments, balances, settings), `pages/`, and `components/`.
+(`finance`, `format`, `export`, `platform`, `ocr`, `reminders`), `features/`
+(people, debts, payments, receipts, reminders, balances, settings), `pages/`,
+and `components/`.

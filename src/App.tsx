@@ -12,6 +12,11 @@ import {
   updateSettings,
   useSettings,
 } from "./features/settings";
+import { dueReminders } from "./features/reminders/api";
+import {
+  showWebNotification,
+  webNotificationPermission,
+} from "./lib/platform";
 
 export default function App() {
   const settings = useSettings();
@@ -24,6 +29,21 @@ export default function App() {
   useEffect(() => {
     if (settings) applyTheme(settings.theme);
   }, [settings?.theme]);
+
+  // On open, nudge the user about anything due — but only if they've opted into
+  // notifications. Reminders always appear in-app regardless (see Home).
+  useEffect(() => {
+    if (webNotificationPermission() !== "granted") return;
+    dueReminders().then((due) => {
+      if (due.length === 0) return;
+      showWebNotification(
+        "Tally",
+        due.length === 1
+          ? "You have a payment reminder due."
+          : `You have ${due.length} payment reminders due.`,
+      );
+    });
+  }, []);
 
   // First-run gate: acknowledge the "not a lender / not advice" notice once.
   const needsAck = settings != null && settings.disclaimerAckAt == null;

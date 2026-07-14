@@ -4,8 +4,13 @@ import { Header } from "../components/Header";
 import { Modal } from "../components/Modal";
 import { addPerson, usePeople } from "../features/people/api";
 import { usePersonNetCents, useOverallSummary } from "../features/balances";
+import {
+  completeReminder,
+  useUpcomingReminders,
+} from "../features/reminders/api";
 import { useSettings } from "../features/settings";
 import { formatMoney } from "../lib/format";
+import { describeDue } from "../lib/reminders";
 import type { Person } from "../db/models";
 
 function initials(name: string): string {
@@ -88,6 +93,8 @@ export function Home() {
           </div>
         </section>
 
+        <RemindersSection />
+
         <div className="section-title">People</div>
         {people && people.length > 0 ? (
           <div className="list">
@@ -116,6 +123,57 @@ export function Home() {
 
       {adding && <AddPersonModal onClose={() => setAdding(false)} />}
     </div>
+  );
+}
+
+function RemindersSection() {
+  const reminders = useUpcomingReminders();
+  if (!reminders || reminders.length === 0) return null;
+
+  // Show anything overdue or due today, plus the next few upcoming.
+  const due = reminders.filter((r) => r.status !== "upcoming");
+  const upcoming = reminders.filter((r) => r.status === "upcoming").slice(0, 3);
+  const shown = [...due, ...upcoming];
+  if (shown.length === 0) return null;
+
+  return (
+    <>
+      <div className="section-title">Reminders</div>
+      <div className="list">
+        {shown.map(({ reminder, debt, personName, status }) => (
+          <div className="row" key={reminder.id}>
+            <Link
+              className="grow"
+              to={`/debt/${debt.id}`}
+              style={{ minWidth: 0 }}
+            >
+              <span
+                className="title"
+                style={
+                  status === "overdue"
+                    ? { color: "var(--negative)" }
+                    : undefined
+                }
+              >
+                {describeDue(reminder.dueDate)}
+              </span>
+              <br />
+              <span className="meta">
+                {personName}
+                {debt.description ? ` · ${debt.description}` : ""}
+              </span>
+            </Link>
+            <button
+              className="btn ghost"
+              aria-label="Mark reminder done"
+              onClick={() => reminder.id && completeReminder(reminder.id)}
+            >
+              ✓
+            </button>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 

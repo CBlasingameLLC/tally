@@ -1,8 +1,12 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Header } from "../components/Header";
 import { DISCLAIMER_TEXT } from "../components/Disclaimer";
 import { applyTheme, updateSettings, useSettings } from "../features/settings";
 import { downloadBackup, restoreBackup } from "../lib/export";
+import {
+  requestWebNotificationPermission,
+  webNotificationPermission,
+} from "../lib/platform";
 import type { ThemePref } from "../db/models";
 
 const CURRENCIES = ["USD", "EUR", "GBP", "CAD", "AUD", "JPY", "MXN", "INR"];
@@ -10,6 +14,11 @@ const CURRENCIES = ["USD", "EUR", "GBP", "CAD", "AUD", "JPY", "MXN", "INR"];
 export function SettingsPage() {
   const settings = useSettings();
   const fileRef = useRef<HTMLInputElement>(null);
+  const [notifyPerm, setNotifyPerm] = useState(webNotificationPermission());
+
+  async function enableNotifications() {
+    setNotifyPerm(await requestWebNotificationPermission());
+  }
 
   async function setTheme(theme: ThemePref) {
     applyTheme(theme);
@@ -73,6 +82,36 @@ export function SettingsPage() {
               ))}
             </select>
           </div>
+        </section>
+
+        <section className="card">
+          <div className="section-title">Reminders</div>
+          <p className="muted" style={{ marginTop: 0 }}>
+            Due reminders always show up inside the app. Turn on device
+            notifications to also get a heads-up when you open Tally.
+          </p>
+          {notifyPerm === "granted" && (
+            <p className="muted" style={{ margin: 0 }}>
+              ✓ Notifications are on for this device.
+            </p>
+          )}
+          {notifyPerm === "default" && (
+            <button className="btn block" onClick={enableNotifications}>
+              Turn on notifications
+            </button>
+          )}
+          {notifyPerm === "denied" && (
+            <p className="muted" style={{ margin: 0 }}>
+              Notifications are blocked. Enable them for this site in your
+              browser settings to use them.
+            </p>
+          )}
+          {notifyPerm === "unsupported" && (
+            <p className="muted" style={{ margin: 0 }}>
+              This browser doesn&apos;t support notifications. Reminders still
+              appear in the app.
+            </p>
+          )}
         </section>
 
         <section className="card">

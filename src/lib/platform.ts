@@ -31,6 +31,39 @@ export function supportsWebNotifications(): boolean {
   return typeof window !== "undefined" && "Notification" in window;
 }
 
+/** Current Web Notification permission, or "unsupported" where the API is absent. */
+export function webNotificationPermission():
+  | NotificationPermission
+  | "unsupported" {
+  if (!supportsWebNotifications()) return "unsupported";
+  return Notification.permission;
+}
+
+/** Ask the browser for Notification permission. Resolves to the outcome. */
+export async function requestWebNotificationPermission(): Promise<
+  NotificationPermission | "unsupported"
+> {
+  if (!supportsWebNotifications()) return "unsupported";
+  try {
+    return await Notification.requestPermission();
+  } catch {
+    return Notification.permission;
+  }
+}
+
+/** Raise a Web Notification if permission is granted. No-op otherwise. */
+export function showWebNotification(title: string, body: string): void {
+  if (!supportsWebNotifications() || Notification.permission !== "granted") {
+    return;
+  }
+  try {
+    new Notification(title, { body });
+  } catch {
+    // Some browsers only allow notifications from a service-worker context;
+    // the in-app due list still covers the user, so we swallow this.
+  }
+}
+
 /** True when the device exposes a camera capture path we can use on the web. */
 export function supportsWebCameraCapture(): boolean {
   return (

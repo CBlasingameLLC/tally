@@ -31,9 +31,9 @@ There is no linter/formatter configured. CI (`.github/workflows/ci.yml`) runs `n
 
 **Data layer (`src/db/`)** — `models.ts` holds all domain types; `db.ts` defines the Dexie/IndexedDB class (tables: people, debts, payments, receipts, reminders, settings) plus `getSettings`/`updateSettings` for the singleton settings row (id 1).
 
-**Feature layer (`src/features/`)** — thin api modules per entity (`people`, `debts`, `payments`, `receipts`) exposing Dexie mutations plus reactive read hooks built on `dexie-react-hooks`' `useLiveQuery`. `balances.ts` is the money brain: balances are **computed, never stored** — `debtOutstandingCents` = principal + accrued interest − payments; `signedBalanceCents` applies debt direction (+ = they owe me); `usePersonNetCents` / `useOverallSummary` roll these up live.
+**Feature layer (`src/features/`)** — thin api modules per entity (`people`, `debts`, `payments`, `receipts`, `reminders`) exposing Dexie mutations plus reactive read hooks built on `dexie-react-hooks`' `useLiveQuery`. `balances.ts` is the money brain: balances are **computed, never stored** — `debtOutstandingCents` = principal + accrued interest − payments; `signedBalanceCents` applies debt direction (+ = they owe me); `usePersonNetCents` / `useOverallSummary` roll these up live.
 
-**Pure libs (`src/lib/`)** — `finance.ts` (simple/compound interest + amortization schedules; the most-tested code), `format.ts`, `export.ts` (JSON backup/restore — the only backup mechanism, since data is device-local), `ocr.ts`, `platform.ts`.
+**Pure libs (`src/lib/`)** — `finance.ts` (simple/compound interest + amortization schedules; the most-tested code), `format.ts`, `export.ts` (JSON backup/restore — the only backup mechanism, since data is device-local), `ocr.ts`, `reminders.ts` (due-date/status/recurrence math + native-scheduler injection), `platform.ts`.
 
 **UI (`src/pages/` + `src/components/`)** — `Home` (overall + people), `PersonPage` (a person's debts + add/edit debt), `DebtPage` (breakdown, payments, receipt, payment plan, edit), `SettingsPage`. Add/edit forms are `Modal` (bottom-sheet) subcomponents inside each page. Design tokens + light/dark theme are CSS variables in `src/styles/index.css`.
 
@@ -46,6 +46,7 @@ Dexie runs the live-query function in a **read-only** transaction; any `put`/`ad
 The web build carries **no** `@capacitor/*` dependency. Native capabilities are feature-detected or injected so the same code runs everywhere:
 - `platform.ts` detects Capacitor via `window.Capacitor` rather than importing it.
 - `ocr.ts` — `recognizeReceipt` calls a provider registered with `setOcrProvider` (ML Kit / Vision, wired at the Capacitor phase). On web no provider is set, so it returns an empty extraction and the user types values in; the photo is still captured and stored. `parseReceiptText` (the merchant/amount/date parser) is pure and unit-tested regardless of engine.
+- `reminders.ts` — same shape for reminders. The in-app due list (Home + DebtPage) works everywhere with no permissions. A native OS scheduler is registered via `setReminderScheduler` (`@capacitor/local-notifications`, Capacitor phase); on web there's no scheduler, so `addReminder` just stores the row and the optional Web Notification (opt-in via Settings) fires only while the app is open. Date/status/recurrence math is pure and unit-tested.
 
 When adding a native feature, follow this pattern: keep the web build dependency-free, gate the native path behind detection/injection, and provide a web fallback.
 
@@ -60,5 +61,5 @@ Unit tests cover `finance.ts` and `ocr.ts`. For UI/flow changes, drive the real 
 ## Repo / workflow notes
 
 - Active development branch: `claude/debt-tracker-app-plan-867j0i`; work is reviewed via a draft PR into `main`.
-- Roadmap (see README): Phase 0–3 + backup + polish are done. Next: Phase 4 (local-notification reminders), Phase 5 (Capacitor wrap — needs a Mac + Apple/Google dev accounts, so it can't be built in a cloud session).
+- Roadmap (see README): Phase 0–4 (core ledger, interest/plans, receipts, reminders) + backup + polish are done. Next: Phase 5 (Capacitor wrap — needs a Mac + Apple/Google dev accounts, so it can't be built in a cloud session), where the `setOcrProvider` / `setReminderScheduler` injection points get wired to real native plugins.
 - PWA manifest + service worker are configured in `vite.config.ts` (vite-plugin-pwa); icons live in `public/` (PNG 192/512 + maskable + apple-touch, generated from the SVGs).
