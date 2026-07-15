@@ -10,6 +10,8 @@ import {
 } from "../features/reminders/api";
 import { useTripParticipantNets, useTrips } from "../features/trips/api";
 import { useSettings } from "../features/settings";
+import { useOverallStats } from "../features/stats";
+import { StatGrid } from "../components/StatGrid";
 import { formatMoney } from "../lib/format";
 import { describeDue } from "../lib/reminders";
 import { ME_ID, type Person, type Trip } from "../db/models";
@@ -50,6 +52,7 @@ function PersonRow({ person, currency }: { person: Person; currency: string }) {
 export function Home() {
   const people = usePeople();
   const summary = useOverallSummary();
+  const stats = useOverallStats();
   const settings = useSettings();
   const currency = settings?.defaultCurrency ?? "USD";
   const [adding, setAdding] = useState(false);
@@ -97,6 +100,13 @@ export function Home() {
         <RemindersSection />
 
         <TripsSection currency={currency} />
+
+        {stats && (stats.totals.lentCents > 0 || stats.totals.borrowedCents > 0) && (
+          <section className="card">
+            <div className="section-title">Lifetime stats</div>
+            <StatGrid totals={stats.totals} currency={currency} />
+          </section>
+        )}
 
         <div className="section-title">People</div>
         {people && people.length > 0 ? (

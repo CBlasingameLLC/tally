@@ -59,14 +59,20 @@ npm run preview  # serve the production build
   supported), and tax/tip get fairly prorated across whoever has items. Each
   expense keeps its itemized breakdown for later review, not just the final
   per-person totals.
+- **Phase 8 — Forgive debt + profile stats/graphs** ✅ forgive a debt someone
+  owes you (with a chain-break animation) and it's grayed out and frozen
+  everywhere from then on, dropping out of your live balances while still
+  counting toward lifetime stats in its own bucket. Person profiles (and
+  Home, portfolio-wide) now show lifetime totals — lent / borrowed / repaid
+  / forgiven — plus a balance-over-time trend chart per person.
 - **Phase 5 — Capacitor wrap** iOS + Android projects, native plugins, store
   metadata.
 
 Also queued from real-device testing feedback: visible settlement-offset
-notes on regular debts, a forgive-debt action with an animation, and richer
-profile stats/graphs.
+notes on regular debts.
 
 See the project structure under `src/`: `db/` (models + Dexie), `lib/`
-(`finance`, `format`, `export`, `platform`, `ocr`, `reminders`, `tripSplit`),
-`features/` (people, debts, payments, receipts, reminders, trips, balances,
-settings), `pages/`, and `components/`.
+(`finance`, `format`, `export`, `platform`, `ocr`, `reminders`, `tripSplit`,
+`stats`), `features/` (people, debts, payments, receipts, reminders, trips,
+stats, balances, settings), `pages/`, and `components/` (including
+`BalanceChart`, `StatGrid`).

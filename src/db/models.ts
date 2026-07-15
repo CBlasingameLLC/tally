@@ -6,7 +6,7 @@
 
 export type DebtDirection = "owedToMe" | "iOwe";
 export type InterestType = "none" | "simple" | "compound";
-export type DebtStatus = "open" | "settled";
+export type DebtStatus = "open" | "settled" | "forgiven";
 export type ThemePref = "light" | "dark" | "system";
 
 export interface Person {
@@ -30,6 +30,9 @@ export interface Debt {
   /** Compounding frequency per year (12 = monthly). Only used for compound interest. */
   compoundPeriodsPerYear?: number;
   status: DebtStatus;
+  /** Set when status becomes "forgiven"; also freezes the displayed/owed
+   *  amount so interest stops accruing against "now". */
+  forgivenAt?: number;
   createdAt: number;
 }
 

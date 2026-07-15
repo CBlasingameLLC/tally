@@ -78,7 +78,7 @@ export function usePersonNetCents(
     const debts = await db.debts.where("personId").equals(personId).toArray();
     let net = 0;
     for (const debt of debts) {
-      if (debt.status === "settled") continue;
+      if (debt.status !== "open") continue;
       const total = await paymentsTotalFor(debt.id!);
       net += signedBalanceCents(debt, total);
     }
@@ -104,7 +104,7 @@ export function usePersonBalanceBreakdown(
     const debts = await db.debts.where("personId").equals(personId).toArray();
     let directCents = 0;
     for (const debt of debts) {
-      if (debt.status === "settled") continue;
+      if (debt.status !== "open") continue;
       const total = await paymentsTotalFor(debt.id!);
       directCents += signedBalanceCents(debt, total);
     }

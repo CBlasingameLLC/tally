@@ -43,7 +43,15 @@ export async function setDebtStatus(
   id: number,
   status: Debt["status"],
 ): Promise<void> {
-  await db.debts.update(id, { status });
+  if (status === "forgiven") {
+    // Nothing left to remind about, and the balance freezes as of now.
+    await db.transaction("rw", db.debts, db.reminders, async () => {
+      await db.debts.update(id, { status, forgivenAt: Date.now() });
+      await db.reminders.where("debtId").equals(id).delete();
+    });
+  } else {
+    await db.debts.update(id, { status, forgivenAt: undefined });
+  }
 }
 
 export async function deleteDebt(id: number): Promise<void> {

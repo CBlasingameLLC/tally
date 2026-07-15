@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Header } from "../components/Header";
 import { Modal } from "../components/Modal";
@@ -57,6 +57,10 @@ export function DebtPage() {
   const [showPlan, setShowPlan] = useState(false);
   const [editing, setEditing] = useState(false);
 
+  // Forgiven debts freeze as of the moment they were forgiven — interest
+  // shouldn't keep accruing against "now" once the balance has been waived.
+  const asOf = debt?.forgivenAt ?? Date.now();
+
   const accrued = useMemo(() => {
     if (!debt) return 0;
     return accruedInterestCents(
@@ -67,14 +71,15 @@ export function DebtPage() {
         compoundPeriodsPerYear: debt.compoundPeriodsPerYear,
       },
       debt.openedAt,
-      Date.now(),
+      asOf,
     );
-  }, [debt]);
+  }, [debt, asOf]);
 
   if (debtId === undefined) return null;
   if (!debt) return null;
 
-  const outstanding = debtOutstandingCents(debt, paidTotal);
+  const outstanding = debtOutstandingCents(debt, paidTotal, asOf);
+  const forgiven = debt.status === "forgiven";
   const dirLabel =
     debt.direction === "owedToMe" ? "They owe you" : "You owe them";
 
@@ -107,7 +112,8 @@ export function DebtPage() {
       <main className="app-main">
         <section className="card summary-card">
           <div
-            className={`net ${debt.direction === "owedToMe" ? "pos" : "neg"}`}
+            className={`net ${forgiven ? "" : debt.direction === "owedToMe" ? "pos" : "neg"}`}
+            style={forgiven ? { textDecoration: "line-through", opacity: 0.6 } : undefined}
           >
             {formatMoney(outstanding, currency)}
           </div>
@@ -117,6 +123,14 @@ export function DebtPage() {
           {debt.status === "settled" && (
             <div style={{ marginTop: 8 }}>
               <span className="pill">Settled</span>
+            </div>
+          )}
+          {forgiven && (
+            <div style={{ marginTop: 8 }}>
+              <span className="pill">
+                ⛓️‍💥 Forgiven
+                {debt.forgivenAt ? ` ${formatDate(debt.forgivenAt)}` : ""}
+              </span>
             </div>
           )}
         </section>
@@ -146,7 +160,7 @@ export function DebtPage() {
               {formatMoney(outstanding, currency)}
             </span>
           </div>
-          {debt.interestType !== "none" && (
+          {debt.interestType !== "none" && !forgiven && (
             <div style={{ marginTop: 14 }}>
               <button className="btn block" onClick={() => setShowPlan(true)}>
                 Build a payment plan
@@ -194,6 +208,10 @@ export function DebtPage() {
         >
           + Record a payment
         </button>
+
+        {debt.direction === "owedToMe" && debt.status === "open" && outstanding > 0 && (
+          <ForgiveAction debtId={debtId} />
+        )}
 
         <button className="btn block" onClick={toggleSettled}>
           {debt.status === "open" ? "Mark as settled" : "Reopen debt"}
@@ -513,6 +531,72 @@ function AddReminderModal({
         Save reminder
       </button>
     </Modal>
+  );
+}
+
+/**
+ * Forgives a debt with a short chain-break animation. `prefers-reduced-motion`
+ * skips straight to forgiving — no animation to wait for in that case. A
+ * `firedRef` guard means the debt gets forgiven exactly once even though
+ * `onAnimationEnd` bubbles from more than one animated child.
+ */
+function ForgiveAction({ debtId }: { debtId: number }) {
+  const [animating, setAnimating] = useState(false);
+  const firedRef = useRef(false);
+
+  function start() {
+    const reducedMotion =
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    if (reducedMotion) {
+      setDebtStatus(debtId, "forgiven");
+      return;
+    }
+    firedRef.current = false;
+    setAnimating(true);
+  }
+
+  function onAnimationEnd() {
+    if (firedRef.current) return;
+    firedRef.current = true;
+    setDebtStatus(debtId, "forgiven");
+  }
+
+  if (animating) {
+    return (
+      <div className="chain-break" onAnimationEnd={onAnimationEnd} aria-hidden="true">
+        <svg viewBox="0 0 100 40" width="100" height="40">
+          <ellipse
+            className="chain-link chain-link-a"
+            cx="35"
+            cy="20"
+            rx="16"
+            ry="11"
+            fill="none"
+            stroke="var(--muted)"
+            strokeWidth="6"
+          />
+          <ellipse
+            className="chain-link chain-link-b"
+            cx="65"
+            cy="20"
+            rx="16"
+            ry="11"
+            fill="none"
+            stroke="var(--muted)"
+            strokeWidth="6"
+          />
+          <circle className="chain-shard chain-shard-1" cx="50" cy="20" r="2.5" fill="var(--accent)" />
+          <circle className="chain-shard chain-shard-2" cx="50" cy="20" r="2.5" fill="var(--accent)" />
+          <circle className="chain-shard chain-shard-3" cx="50" cy="20" r="2.5" fill="var(--accent)" />
+        </svg>
+      </div>
+    );
+  }
+
+  return (
+    <button className="btn block" onClick={start}>
+      Forgive debt
+    </button>
   );
 }
 

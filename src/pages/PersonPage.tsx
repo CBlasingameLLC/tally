@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Header } from "../components/Header";
 import { Modal } from "../components/Modal";
 import { DisclaimerNote } from "../components/Disclaimer";
+import { BalanceChart } from "../components/BalanceChart";
+import { StatGrid } from "../components/StatGrid";
 import { deletePerson, updatePerson, usePerson } from "../features/people/api";
 import { addDebt, useDebtsForPerson } from "../features/debts/api";
 import { addReceipt } from "../features/receipts/api";
@@ -13,16 +15,18 @@ import {
   usePersonBalanceBreakdown,
   usePersonNetCents,
 } from "../features/balances";
+import { usePersonStats } from "../features/stats";
 import { useSettings } from "../features/settings";
 import { formatMoney, formatDate, parseMoneyToCents } from "../lib/format";
 import type { Debt, DebtDirection, InterestType, Person } from "../db/models";
 
 function DebtRow({ debt, currency }: { debt: Debt; currency: string }) {
   const paid = usePaymentsTotal(debt.id) ?? 0;
-  const outstanding = debtOutstandingCents(debt, paid);
+  const forgiven = debt.status === "forgiven";
+  const outstanding = debtOutstandingCents(debt, paid, debt.forgivenAt ?? Date.now());
   const settled = debt.status === "settled";
   return (
-    <Link className="row" to={`/debt/${debt.id}`}>
+    <Link className="row" to={`/debt/${debt.id}`} style={forgiven ? { opacity: 0.6 } : undefined}>
       <span className="grow">
         <span className="title">
           {debt.description || (debt.direction === "owedToMe" ? "Loan" : "Borrowed")}
@@ -32,10 +36,12 @@ function DebtRow({ debt, currency }: { debt: Debt; currency: string }) {
           {debt.direction === "owedToMe" ? "They owe you" : "You owe them"}
           {debt.interestType !== "none" && " · interest"}
           {settled && " · settled"}
+          {forgiven && " · ⛓️‍💥 forgiven"}
         </span>
       </span>
       <span
-        className={`amount ${settled ? "" : debt.direction === "owedToMe" ? "pos" : "neg"}`}
+        className={`amount ${settled || forgiven ? "" : debt.direction === "owedToMe" ? "pos" : "neg"}`}
+        style={forgiven ? { textDecoration: "line-through" } : undefined}
       >
         {formatMoney(outstanding, currency)}
       </span>
@@ -50,6 +56,7 @@ export function PersonPage() {
   const debts = useDebtsForPerson(personId);
   const net = usePersonNetCents(personId) ?? 0;
   const breakdown = usePersonBalanceBreakdown(personId);
+  const stats = usePersonStats(personId);
   const settings = useSettings();
   const currency = settings?.defaultCurrency ?? "USD";
   const navigate = useNavigate();
@@ -122,6 +129,16 @@ export function PersonPage() {
                 </span>
               </Link>
             ))}
+          </section>
+        )}
+
+        {stats && (
+          <section className="card">
+            <div className="section-title">Stats</div>
+            <StatGrid totals={stats.totals} currency={currency} />
+            <div style={{ marginTop: 14 }}>
+              <BalanceChart points={stats.history} currency={currency} />
+            </div>
           </section>
         )}
 

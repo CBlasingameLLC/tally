@@ -355,6 +355,84 @@ button {
   box-shadow: var(--shadow);
 }
 
+/* ---------- Forgive-debt chain-break animation ---------- */
+.chain-break {
+  display: flex;
+  justify-content: center;
+  padding: 10px 0;
+}
+.chain-link {
+  transform-origin: center;
+}
+.chain-link-a {
+  animation: chain-link-a 700ms cubic-bezier(0.34, 1.2, 0.64, 1) forwards;
+}
+.chain-link-b {
+  animation: chain-link-b 700ms cubic-bezier(0.34, 1.2, 0.64, 1) forwards;
+}
+.chain-shard {
+  opacity: 0;
+}
+.chain-shard-1 {
+  animation: chain-shard-1 450ms ease-out 150ms forwards;
+}
+.chain-shard-2 {
+  animation: chain-shard-2 450ms ease-out 190ms forwards;
+}
+.chain-shard-3 {
+  animation: chain-shard-3 450ms ease-out 230ms forwards;
+}
+@keyframes chain-link-a {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-14px, -10px) rotate(-25deg);
+    opacity: 0;
+  }
+}
+@keyframes chain-link-b {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(14px, 10px) rotate(25deg);
+    opacity: 0;
+  }
+}
+@keyframes chain-shard-1 {
+  0% {
+    opacity: 1;
+    transform: scale(0.6) translate(0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1) translate(-10px, -14px);
+  }
+}
+@keyframes chain-shard-2 {
+  0% {
+    opacity: 1;
+    transform: scale(0.6) translate(0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1) translate(12px, -8px);
+  }
+}
+@keyframes chain-shard-3 {
+  0% {
+    opacity: 1;
+    transform: scale(0.6) translate(0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1) translate(0px, 14px);
+  }
+}
+
 /* ---------- Chip toggle (multi-select participants) ---------- */
 .chip-list {
   display: flex;
