@@ -7,11 +7,21 @@
 // in (the photo is still attached). The field-parsing logic below is pure and
 // unit-tested, so it works identically whichever engine produced the text.
 
+export interface ReceiptLineItem {
+  description: string;
+  amountCents: number;
+}
+
 export interface ExtractedReceipt {
   merchant?: string;
   amountCents?: number;
   date?: number;
   rawText?: string;
+  /** Best-guess line items, for the itemized trip-expense split. Always
+   *  user-editable — OCR text varies too much to trust blindly. */
+  items?: ReceiptLineItem[];
+  taxCents?: number;
+  tipCents?: number;
 }
 
 /** A function that turns a receipt image into raw text (native OCR engine). */
@@ -51,6 +61,38 @@ function findAmountCents(lines: string[], fullText: string): number | undefined 
   if (candidates.length) return Math.max(...candidates);
   const all = moneyMatches(fullText);
   return all.length ? Math.max(...all) : undefined;
+}
+
+// Lines matching this are summary/payment lines, never individual items —
+// they're either already handled by findAmountCents (total) or become
+// tax/tip below.
+const SUMMARY_KEYWORDS_RE =
+  /(sub\s*total|grand\s*total|balance\s*due|amount\s*due|\btotal\b|\btax\b|\btip\b|gratuity|\bcash\b|\bchange\b|\bvisa\b|\bmastercard\b|\bamex\b|\bdiscover\b|\bcard\b|approval|\bauth\b|\*{2,})/i;
+
+/** Best-guess line items: a line with exactly one money amount and some
+ *  non-numeric description, that isn't a summary/payment line. */
+function findItems(lines: string[]): ReceiptLineItem[] {
+  const items: ReceiptLineItem[] = [];
+  for (const line of lines) {
+    if (SUMMARY_KEYWORDS_RE.test(line)) continue;
+    const found = moneyMatches(line);
+    if (found.length !== 1) continue;
+    const description = line.replace(MONEY_RE, "").replace(/\s{2,}/g, " ").trim();
+    if (!description || !/[A-Za-z]/.test(description)) continue;
+    items.push({ description, amountCents: found[0] });
+  }
+  return items;
+}
+
+/** First money amount on a line matching `keyword`, e.g. tax or tip/gratuity. */
+function findKeywordAmount(lines: string[], keyword: RegExp): number | undefined {
+  for (const line of lines) {
+    if (keyword.test(line)) {
+      const found = moneyMatches(line);
+      if (found.length) return found[0];
+    }
+  }
+  return undefined;
 }
 
 const MONTHS: Record<string, number> = {
@@ -95,12 +137,16 @@ export function parseReceiptText(text: string): ExtractedReceipt {
     .filter(Boolean);
 
   const merchant = lines.find((l) => /[A-Za-z]/.test(l) && l.length > 1);
+  const items = findItems(lines);
 
   return {
     merchant,
     amountCents: findAmountCents(lines, text),
     date: findDate(text),
     rawText: text,
+    items: items.length ? items : undefined,
+    taxCents: findKeywordAmount(lines, /\btax\b/i),
+    tipCents: findKeywordAmount(lines, /\btip\b|\bgratuity\b/i),
   };
 }
 

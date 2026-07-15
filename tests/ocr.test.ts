@@ -44,4 +44,39 @@ describe("parseReceiptText", () => {
     expect(r.date).toBeUndefined();
     expect(r.merchant).toBe("Just a note");
   });
+
+  it("extracts item lines and excludes subtotal/tax/total/card lines", () => {
+    const r = parseReceiptText(RECEIPT);
+    expect(r.items).toEqual([
+      { description: "Bananas", amountCents: 299 },
+      { description: "Milk", amountCents: 450 },
+    ]);
+    expect(r.taxCents).toBe(62);
+    expect(r.tipCents).toBeUndefined();
+  });
+
+  it("extracts items, tax, and tip from a restaurant-style receipt", () => {
+    const text = `Cantina Rosa
+Margarita        18.00
+Tacos al Pastor   14.50
+Guac & Chips      12.00
+Subtotal          44.50
+Tax                3.78
+Tip                8.90
+Total             57.18`;
+    const r = parseReceiptText(text);
+    expect(r.items).toEqual([
+      { description: "Margarita", amountCents: 1800 },
+      { description: "Tacos al Pastor", amountCents: 1450 },
+      { description: "Guac & Chips", amountCents: 1200 },
+    ]);
+    expect(r.taxCents).toBe(378);
+    expect(r.tipCents).toBe(890);
+    expect(r.amountCents).toBe(5718);
+  });
+
+  it("returns no items when nothing item-like is present", () => {
+    const r = parseReceiptText("Store\nTOTAL 8.11\nCASH 20.00\nCHANGE 11.89");
+    expect(r.items).toBeUndefined();
+  });
 });

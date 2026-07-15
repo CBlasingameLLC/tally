@@ -50,16 +50,21 @@ npm run preview  # serve the production build
   list, opt-in web notifications, and a native-scheduler injection point for
   the Capacitor phase; export/import (JSON).
 - **Phase 6 — Trips** ✅ group expense splitting ("Mexico Trip"): add a trip,
-  add participants (yourself optional), log shared expenses with equal or
-  custom splits, get minimum-transaction settle-up suggestions, and record
-  settlements. Trip receipts and your trip balances fold into the normal
-  Home/person views, traceably.
+  add participants (yourself optional), log shared expenses with equal,
+  custom, or itemized splits, get minimum-transaction settle-up suggestions,
+  and record settlements. Trip receipts and your trip balances fold into the
+  normal Home/person views, traceably.
+- **Phase 7 — Itemized receipt splitting** ✅ scan (or manually enter) a
+  receipt's line items, assign each one to whoever ordered it (shared items
+  supported), and tax/tip get fairly prorated across whoever has items. Each
+  expense keeps its itemized breakdown for later review, not just the final
+  per-person totals.
 - **Phase 5 — Capacitor wrap** iOS + Android projects, native plugins, store
   metadata.
 
-Also queued from real-device testing feedback: itemized receipt-splitting
-with a tax/tip calculator (builds on Trips), visible settlement-offset notes
-on regular debts, a forgive-debt action, and richer profile stats/graphs.
+Also queued from real-device testing feedback: visible settlement-offset
+notes on regular debts, a forgive-debt action with an animation, and richer
+profile stats/graphs.
 
 See the project structure under `src/`: `db/` (models + Dexie), `lib/`
 (`finance`, `format`, `export`, `platform`, `ocr`, `reminders`, `tripSplit`),

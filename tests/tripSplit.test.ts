@@ -6,6 +6,7 @@ import {
   participantNetCents,
   settlementLedgerEntry,
   simplifyDebts,
+  splitItemizedReceipt,
   type LedgerEntry,
 } from "../src/lib/tripSplit";
 
@@ -140,5 +141,83 @@ describe("simplifyDebts", () => {
     ]);
     const totalPaid = settlements.reduce((s, x) => s + x.amountCents, 0);
     expect(totalPaid).toBe(2000);
+  });
+});
+
+describe("splitItemizedReceipt", () => {
+  it("assigns each single-owner item entirely to its owner, no tax/tip", () => {
+    const splits = splitItemizedReceipt(
+      [
+        { amountCents: 1800, participantIds: [1] },
+        { amountCents: 1450, participantIds: [2] },
+        { amountCents: 1200, participantIds: [3] },
+      ],
+      0,
+      0,
+    );
+    expect(splits).toEqual([
+      { participantId: 1, amountCents: 1800 },
+      { participantId: 2, amountCents: 1450 },
+      { participantId: 3, amountCents: 1200 },
+    ]);
+  });
+
+  it("splits a shared item evenly, remainder-safe", () => {
+    const splits = splitItemizedReceipt(
+      [{ amountCents: 1001, participantIds: [1, 2] }],
+      0,
+      0,
+    );
+    expect(splits).toEqual([
+      { participantId: 1, amountCents: 501 },
+      { participantId: 2, amountCents: 500 },
+    ]);
+    expect(splits.reduce((s, x) => s + x.amountCents, 0)).toBe(1001);
+  });
+
+  it("prorates tax and tip by each person's item subtotal share", () => {
+    const splits = splitItemizedReceipt(
+      [
+        { amountCents: 3000, participantIds: [1] },
+        { amountCents: 1000, participantIds: [2] },
+      ],
+      200,
+      200,
+    );
+    expect(splits).toEqual([
+      { participantId: 1, amountCents: 3300 },
+      { participantId: 2, amountCents: 1100 },
+    ]);
+  });
+
+  it("distributes tax/tip rounding remainder to the largest fractional share", () => {
+    const splits = splitItemizedReceipt(
+      [
+        { amountCents: 100, participantIds: [1] },
+        { amountCents: 200, participantIds: [2] },
+      ],
+      10,
+      0,
+    );
+    // 1 gets 10*100/300 = 3.33 -> floor 3; 2 gets 10*200/300 = 6.67 -> floor
+    // 6; the leftover cent goes to 2 (the larger fractional remainder).
+    expect(splits).toEqual([
+      { participantId: 1, amountCents: 103 },
+      { participantId: 2, amountCents: 207 },
+    ]);
+    expect(splits.reduce((s, x) => s + x.amountCents, 0)).toBe(310);
+  });
+
+  it("charges no tax/tip to someone with no items", () => {
+    const splits = splitItemizedReceipt(
+      [{ amountCents: 1000, participantIds: [1] }],
+      100,
+      0,
+    );
+    expect(splits).toEqual([{ participantId: 1, amountCents: 1100 }]);
+  });
+
+  it("returns nothing for an empty receipt", () => {
+    expect(splitItemizedReceipt([], 100, 50)).toEqual([]);
   });
 });

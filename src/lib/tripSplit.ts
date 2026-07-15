@@ -18,24 +18,50 @@ export interface LedgerEntry {
 }
 
 /**
- * Split `totalCents` evenly across `participantIds`. Remainder cents (from
- * integer division) go one-at-a-time to the first participants in the list,
- * so the shares always sum to exactly `totalCents` — the same "absorb the
- * remainder" convention used for the final installment in
- * finance.ts#amortizationSchedule.
+ * Divide `totalCents` into `count` integer shares that sum to exactly
+ * `totalCents`. Remainder cents (from integer division) go one-at-a-time to
+ * the first shares — the same "absorb the remainder" convention used for the
+ * final installment in finance.ts#amortizationSchedule.
  */
+function distributeCents(totalCents: number, count: number): number[] {
+  if (count === 0) return [];
+  const base = Math.floor(totalCents / count);
+  const remainder = totalCents - base * count;
+  return Array.from({ length: count }, (_, i) => base + (i < remainder ? 1 : 0));
+}
+
+/** Split `totalCents` evenly across `participantIds` (remainder-safe). */
 export function equalSplit(
   totalCents: number,
   participantIds: number[],
 ): TripExpenseSplit[] {
-  const n = participantIds.length;
-  if (n === 0) return [];
-  const base = Math.floor(totalCents / n);
-  const remainder = totalCents - base * n;
-  return participantIds.map((participantId, i) => ({
-    participantId,
-    amountCents: base + (i < remainder ? 1 : 0),
+  return distributeCents(totalCents, participantIds.length).map((amountCents, i) => ({
+    participantId: participantIds[i],
+    amountCents,
   }));
+}
+
+/**
+ * Divide `totalCents` proportionally by `weights` (same length/order),
+ * using the largest-remainder method: each share is floored, then leftover
+ * cents go one-at-a-time to whichever shares had the largest fractional
+ * remainder, so the result always sums to exactly `totalCents` without
+ * favoring earlier entries the way `distributeCents` does.
+ */
+function proportionalDistribute(totalCents: number, weights: number[]): number[] {
+  const weightSum = weights.reduce((s, w) => s + w, 0);
+  if (weightSum === 0 || totalCents === 0) return weights.map(() => 0);
+  const raw = weights.map((w) => (w / weightSum) * totalCents);
+  const floors = raw.map(Math.floor);
+  const remainder = totalCents - floors.reduce((s, x) => s + x, 0);
+  const byLargestFraction = raw
+    .map((r, i) => ({ i, frac: r - floors[i] }))
+    .sort((a, b) => b.frac - a.frac);
+  const result = [...floors];
+  for (let k = 0; k < remainder; k++) {
+    result[byLargestFraction[k % byLargestFraction.length].i] += 1;
+  }
+  return result;
 }
 
 /** Turn one expense's splits into ledger edges: each non-payer share is an
@@ -152,4 +178,49 @@ export function simplifyDebts(nets: ParticipantNet[]): SuggestedSettlement[] {
     if (creditor.cents === 0) j++;
   }
   return settlements;
+}
+
+export interface ReceiptItemAssignment {
+  amountCents: number;
+  /** Who shares this item — usually one person, can be more for a shared
+   *  item like an appetizer or a bottle of wine. */
+  participantIds: number[];
+}
+
+/**
+ * Turn an itemized receipt into final per-person shares: each item's cost
+ * splits evenly among whoever it's assigned to (remainder-safe), then tax
+ * and tip are prorated across participants by their share of the item
+ * subtotal — someone with no items owes no tax/tip. Used by the "Itemized"
+ * split mode on a trip expense; `equalSplit`/custom splits are unaffected.
+ */
+export function splitItemizedReceipt(
+  items: ReceiptItemAssignment[],
+  taxCents: number,
+  tipCents: number,
+): TripExpenseSplit[] {
+  const subtotals = new Map<number, number>();
+  for (const item of items) {
+    if (item.participantIds.length === 0) continue;
+    const shares = distributeCents(item.amountCents, item.participantIds.length);
+    item.participantIds.forEach((participantId, i) => {
+      subtotals.set(participantId, (subtotals.get(participantId) ?? 0) + shares[i]);
+    });
+  }
+
+  const extra = taxCents + tipCents;
+  if (extra !== 0 && subtotals.size > 0) {
+    const participantIds = [...subtotals.keys()];
+    const shares = proportionalDistribute(
+      extra,
+      participantIds.map((id) => subtotals.get(id)!),
+    );
+    participantIds.forEach((id, i) => {
+      subtotals.set(id, subtotals.get(id)! + shares[i]);
+    });
+  }
+
+  return [...subtotals.entries()]
+    .filter(([, amountCents]) => amountCents !== 0)
+    .map(([participantId, amountCents]) => ({ participantId, amountCents }));
 }

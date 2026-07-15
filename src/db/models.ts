@@ -70,7 +70,7 @@ export interface Receipt {
 export const ME_ID = 0;
 
 export type TripStatus = "active" | "settled";
-export type SplitMode = "equal" | "custom";
+export type SplitMode = "equal" | "custom" | "itemized";
 
 export interface Trip {
   id?: number;
@@ -89,6 +89,13 @@ export interface TripExpenseSplit {
   amountCents: number;
 }
 
+export interface TripExpenseItem {
+  description: string;
+  amountCents: number;
+  /** Who shares this item — usually one person, can be more. */
+  participantIds: number[];
+}
+
 export interface TripExpense {
   id?: number;
   tripId: number;
@@ -101,6 +108,11 @@ export interface TripExpense {
   /** Shares sum to totalCents. The payer may also appear here if they
    *  consumed part of their own purchase. */
   splits: TripExpenseSplit[];
+  /** Present only for splitMode === "itemized" — kept so the expense can show
+   *  its line-item breakdown later, not just the final per-person shares. */
+  items?: TripExpenseItem[];
+  taxCents?: number;
+  tipCents?: number;
   createdAt: number;
 }
 

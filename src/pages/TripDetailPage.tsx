@@ -34,9 +34,17 @@ import {
   parseMoneyToCents,
   toDateInputValue,
 } from "../lib/format";
-import { equalSplit } from "../lib/tripSplit";
+import { equalSplit, splitItemizedReceipt } from "../lib/tripSplit";
 import type { ParticipantNet, SuggestedSettlement } from "../lib/tripSplit";
-import { ME_ID, type SplitMode, type Trip, type TripExpense, type TripExpenseSplit } from "../db/models";
+import type { ExtractedReceipt } from "../lib/ocr";
+import {
+  ME_ID,
+  type SplitMode,
+  type Trip,
+  type TripExpense,
+  type TripExpenseItem,
+  type TripExpenseSplit,
+} from "../db/models";
 
 export function TripDetailPage() {
   const { id } = useParams();
@@ -265,6 +273,7 @@ function ExpenseRow({
 }) {
   const receipt = useReceiptForTripExpense(expense.id);
   const [url, setUrl] = useState<string>();
+  const [showItems, setShowItems] = useState(false);
 
   useEffect(() => {
     if (!receipt) {
@@ -277,41 +286,101 @@ function ExpenseRow({
   }, [receipt]);
 
   const payer = participantLabel(expense.paidByParticipantId, options);
+  const hasItems = !!expense.items?.length;
+  const taxTip = (expense.taxCents ?? 0) + (expense.tipCents ?? 0);
 
   return (
-    <div className="row" style={{ cursor: "default" }}>
-      {url && (
-        <img
-          src={url}
-          alt="Receipt"
-          style={{
-            width: 44,
-            height: 44,
-            objectFit: "cover",
-            borderRadius: 8,
-            border: "1px solid var(--border)",
-            flexShrink: 0,
-          }}
-        />
-      )}
-      <span className="grow">
-        <span className="title">{expense.description || "Expense"}</span>
-        <br />
-        <span className="meta">
-          {formatDate(expense.date)} · paid by {payer} · split{" "}
-          {expense.splits.length} way{expense.splits.length === 1 ? "" : "s"}
+    <div>
+      <div className="row" style={{ cursor: "default" }}>
+        {url && (
+          <img
+            src={url}
+            alt="Receipt"
+            style={{
+              width: 44,
+              height: 44,
+              objectFit: "cover",
+              borderRadius: 8,
+              border: "1px solid var(--border)",
+              flexShrink: 0,
+            }}
+          />
+        )}
+        <span className="grow">
+          <span className="title">{expense.description || "Expense"}</span>
+          <br />
+          <span className="meta">
+            {formatDate(expense.date)} · paid by {payer} · split{" "}
+            {expense.splits.length} way{expense.splits.length === 1 ? "" : "s"}
+          </span>
         </span>
-      </span>
-      <span className="amount">{formatMoney(expense.totalCents, currency)}</span>
-      <button
-        className="btn ghost danger"
-        aria-label="Delete expense"
-        onClick={() => expense.id && deleteTripExpense(expense.id)}
-      >
-        ✕
-      </button>
+        <span className="amount">{formatMoney(expense.totalCents, currency)}</span>
+        {hasItems && (
+          <button
+            className="btn ghost"
+            aria-label="Toggle item breakdown"
+            onClick={() => setShowItems((s) => !s)}
+          >
+            {showItems ? "▴" : "▾"}
+          </button>
+        )}
+        <button
+          className="btn ghost danger"
+          aria-label="Delete expense"
+          onClick={() => expense.id && deleteTripExpense(expense.id)}
+        >
+          ✕
+        </button>
+      </div>
+      {showItems && expense.items && (
+        <div className="card" style={{ marginTop: 6, padding: 12 }}>
+          {expense.items.map((item, i) => (
+            <div
+              key={i}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                gap: 8,
+                padding: "4px 0",
+                fontSize: "0.85rem",
+              }}
+            >
+              <span className="muted">
+                {item.description} ·{" "}
+                {item.participantIds.map((id) => participantLabel(id, options)).join(", ")}
+              </span>
+              <span style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                {formatMoney(item.amountCents, currency)}
+              </span>
+            </div>
+          ))}
+          {taxTip > 0 && (
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                padding: "4px 0",
+                marginTop: 4,
+                borderTop: "1px solid var(--border)",
+                fontSize: "0.85rem",
+              }}
+            >
+              <span className="muted">Tax + tip</span>
+              <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                {formatMoney(taxTip, currency)}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
+}
+
+interface ItemDraft {
+  description: string;
+  amount: string;
+  participantIds: number[];
 }
 
 function AddExpenseModal({
@@ -336,11 +405,18 @@ function AddExpenseModal({
   const [splitAmong, setSplitAmong] = useState<number[]>(participantIds);
   const [splitMode, setSplitMode] = useState<SplitMode>("equal");
   const [customAmounts, setCustomAmounts] = useState<Record<number, string>>({});
+  const [items, setItems] = useState<ItemDraft[]>([]);
+  const [taxAmount, setTaxAmount] = useState("");
+  const [tipAmount, setTipAmount] = useState("");
   const [receipt, setReceipt] = useState<CapturedReceipt | null>(null);
   const [error, setError] = useState("");
 
   const totalCents = parseMoneyToCents(amount) ?? 0;
   const participantOptions = options?.filter((o) => participantIds.includes(o.id));
+  const itemizedTotalCents =
+    items.reduce((s, it) => s + (parseMoneyToCents(it.amount) ?? 0), 0) +
+    (parseMoneyToCents(taxAmount) ?? 0) +
+    (parseMoneyToCents(tipAmount) ?? 0);
 
   function toggleSplit(id: number) {
     setSplitAmong((prev) =>
@@ -358,11 +434,64 @@ function AddExpenseModal({
     }
   }
 
+  /** Pre-fill the item list / tax / tip from OCR, without clobbering
+   *  whatever the user has already typed in. */
+  function seedItemsFromExtracted(extracted: ExtractedReceipt) {
+    setItems((prev) =>
+      prev.length === 0 && extracted.items?.length
+        ? extracted.items.map((i) => ({
+            description: i.description,
+            amount: (i.amountCents / 100).toFixed(2),
+            participantIds: [],
+          }))
+        : prev,
+    );
+    setTaxAmount((prev) =>
+      !prev && extracted.taxCents ? (extracted.taxCents / 100).toFixed(2) : prev,
+    );
+    setTipAmount((prev) =>
+      !prev && extracted.tipCents ? (extracted.tipCents / 100).toFixed(2) : prev,
+    );
+  }
+
+  function switchToItemized() {
+    setSplitMode("itemized");
+    if (receipt) seedItemsFromExtracted(receipt.extracted);
+  }
+
+  function addItem() {
+    setItems((prev) => [...prev, { description: "", amount: "", participantIds: [] }]);
+  }
+
+  function removeItem(index: number) {
+    setItems((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  function updateItem(index: number, patch: Partial<ItemDraft>) {
+    setItems((prev) => prev.map((it, i) => (i === index ? { ...it, ...patch } : it)));
+  }
+
+  function toggleItemParticipant(index: number, participantId: number) {
+    setItems((prev) =>
+      prev.map((it, i) =>
+        i !== index
+          ? it
+          : {
+              ...it,
+              participantIds: it.participantIds.includes(participantId)
+                ? it.participantIds.filter((id) => id !== participantId)
+                : [...it.participantIds, participantId],
+            },
+      ),
+    );
+  }
+
   function onReceipt(captured: CapturedReceipt) {
     setReceipt(captured);
     const { amountCents, merchant } = captured.extracted;
     if (amountCents && !amount) setAmount((amountCents / 100).toFixed(2));
     if (merchant && !description) setDescription(merchant);
+    if (splitMode === "itemized") seedItemsFromExtracted(captured.extracted);
   }
 
   async function save() {
@@ -370,40 +499,74 @@ function AddExpenseModal({
       setError("What was this expense for?");
       return;
     }
-    if (!totalCents || totalCents <= 0) {
-      setError("Enter an amount greater than zero.");
-      return;
-    }
-    if (splitAmong.length === 0) {
-      setError("Split it among at least one person.");
-      return;
-    }
 
     let splits: TripExpenseSplit[];
-    if (splitMode === "equal") {
-      splits = equalSplit(totalCents, splitAmong);
-    } else {
-      splits = splitAmong.map((id) => ({
-        participantId: id,
-        amountCents: parseMoneyToCents(customAmounts[id] ?? "") ?? 0,
-      }));
-      const sum = splits.reduce((s, x) => s + x.amountCents, 0);
-      if (sum !== totalCents) {
-        setError(
-          `Custom shares add up to ${formatMoney(sum, currency)}, not ${formatMoney(totalCents, currency)}.`,
-        );
+    let finalTotalCents: number;
+    let finalItems: TripExpenseItem[] | undefined;
+    let taxCents: number | undefined;
+    let tipCents: number | undefined;
+
+    if (splitMode === "itemized") {
+      if (items.length === 0) {
+        setError("Add at least one item — scan a receipt or add one manually.");
         return;
+      }
+      const parsedItems: TripExpenseItem[] = items.map((it) => ({
+        description: it.description.trim() || "Item",
+        amountCents: parseMoneyToCents(it.amount) ?? 0,
+        participantIds: it.participantIds,
+      }));
+      if (parsedItems.some((it) => it.amountCents <= 0)) {
+        setError("Every item needs an amount greater than zero.");
+        return;
+      }
+      if (parsedItems.some((it) => it.participantIds.length === 0)) {
+        setError("Assign every item to at least one person.");
+        return;
+      }
+      taxCents = parseMoneyToCents(taxAmount) ?? 0;
+      tipCents = parseMoneyToCents(tipAmount) ?? 0;
+      finalItems = parsedItems;
+      splits = splitItemizedReceipt(parsedItems, taxCents, tipCents);
+      finalTotalCents = itemizedTotalCents;
+    } else {
+      if (!totalCents || totalCents <= 0) {
+        setError("Enter an amount greater than zero.");
+        return;
+      }
+      if (splitAmong.length === 0) {
+        setError("Split it among at least one person.");
+        return;
+      }
+      finalTotalCents = totalCents;
+      if (splitMode === "equal") {
+        splits = equalSplit(totalCents, splitAmong);
+      } else {
+        splits = splitAmong.map((id) => ({
+          participantId: id,
+          amountCents: parseMoneyToCents(customAmounts[id] ?? "") ?? 0,
+        }));
+        const sum = splits.reduce((s, x) => s + x.amountCents, 0);
+        if (sum !== totalCents) {
+          setError(
+            `Custom shares add up to ${formatMoney(sum, currency)}, not ${formatMoney(totalCents, currency)}.`,
+          );
+          return;
+        }
       }
     }
 
     const expenseId = await addTripExpense({
       tripId,
       description,
-      totalCents,
+      totalCents: finalTotalCents,
       paidByParticipantId: paidBy,
       date: fromDateInputValue(date),
       splitMode,
       splits,
+      items: finalItems,
+      taxCents,
+      tipCents,
     });
     if (receipt) {
       await addReceipt({
@@ -427,17 +590,19 @@ function AddExpenseModal({
           placeholder="e.g. Ubers"
         />
       </div>
-      <div className="field">
-        <label htmlFor="exp-amount">Total amount</label>
-        <input
-          id="exp-amount"
-          className="num"
-          inputMode="decimal"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          placeholder="0.00"
-        />
-      </div>
+      {splitMode !== "itemized" && (
+        <div className="field">
+          <label htmlFor="exp-amount">Total amount</label>
+          <input
+            id="exp-amount"
+            className="num"
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="0.00"
+          />
+        </div>
+      )}
       <div className="field">
         <label htmlFor="exp-date">Date</label>
         <input
@@ -462,21 +627,23 @@ function AddExpenseModal({
           ))}
         </div>
       </div>
-      <div className="field">
-        <label>Split among</label>
-        <div className="chip-list">
-          {participantOptions?.map((o) => (
-            <button
-              type="button"
-              key={o.id}
-              className={`chip ${splitAmong.includes(o.id) ? "active" : ""}`}
-              onClick={() => toggleSplit(o.id)}
-            >
-              {o.name}
-            </button>
-          ))}
+      {splitMode !== "itemized" && (
+        <div className="field">
+          <label>Split among</label>
+          <div className="chip-list">
+            {participantOptions?.map((o) => (
+              <button
+                type="button"
+                key={o.id}
+                className={`chip ${splitAmong.includes(o.id) ? "active" : ""}`}
+                onClick={() => toggleSplit(o.id)}
+              >
+                {o.name}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
       <div className="field">
         <label>How to split</label>
         <div className="segmented">
@@ -493,6 +660,13 @@ function AddExpenseModal({
             onClick={useCustomSplit}
           >
             Custom
+          </button>
+          <button
+            type="button"
+            className={splitMode === "itemized" ? "active" : ""}
+            onClick={switchToItemized}
+          >
+            Itemized
           </button>
         </div>
       </div>
@@ -514,6 +688,102 @@ function AddExpenseModal({
               />
             </div>
           ))}
+        </div>
+      )}
+      {splitMode === "itemized" && (
+        <div className="field">
+          <label>Items</label>
+          {items.length === 0 && (
+            <p className="muted" style={{ margin: "0 0 8px" }}>
+              No items yet — scan a receipt below, or add one manually.
+            </p>
+          )}
+          {items.map((item, i) => (
+            <div
+              key={i}
+              style={{
+                marginBottom: 10,
+                paddingBottom: 10,
+                borderBottom: "1px solid var(--border)",
+              }}
+            >
+              <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+                <input
+                  value={item.description}
+                  onChange={(e) => updateItem(i, { description: e.target.value })}
+                  placeholder="Item"
+                  style={{ flex: 1 }}
+                />
+                <input
+                  className="num"
+                  inputMode="decimal"
+                  value={item.amount}
+                  onChange={(e) => updateItem(i, { amount: e.target.value })}
+                  placeholder="0.00"
+                  style={{ flex: "0 0 80px" }}
+                />
+                <button
+                  type="button"
+                  className="btn ghost danger"
+                  aria-label="Remove item"
+                  onClick={() => removeItem(i)}
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="chip-list">
+                {participantOptions?.map((o) => (
+                  <button
+                    type="button"
+                    key={o.id}
+                    className={`chip ${item.participantIds.includes(o.id) ? "active" : ""}`}
+                    onClick={() => toggleItemParticipant(i, o.id)}
+                  >
+                    {o.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          <button type="button" className="btn" onClick={addItem}>
+            + Add item
+          </button>
+          <div className="field-row" style={{ marginTop: 14 }}>
+            <div className="field">
+              <label htmlFor="exp-tax">Tax</label>
+              <input
+                id="exp-tax"
+                className="num"
+                inputMode="decimal"
+                value={taxAmount}
+                onChange={(e) => setTaxAmount(e.target.value)}
+                placeholder="0.00"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="exp-tip">Tip</label>
+              <input
+                id="exp-tip"
+                className="num"
+                inputMode="decimal"
+                value={tipAmount}
+                onChange={(e) => setTipAmount(e.target.value)}
+                placeholder="0.00"
+              />
+            </div>
+          </div>
+          <p className="muted" style={{ marginTop: -6 }}>
+            Total: {formatMoney(itemizedTotalCents, currency)}
+            {receipt?.extracted.amountCents !== undefined &&
+              receipt.extracted.amountCents !== itemizedTotalCents && (
+                <>
+                  {" "}
+                  · receipt scan found{" "}
+                  {formatMoney(receipt.extracted.amountCents, currency)} — double check
+                  you didn't miss an item.
+                </>
+              )}
+          </p>
         </div>
       )}
       <ReceiptCapture onCapture={onReceipt} />

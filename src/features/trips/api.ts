@@ -1,7 +1,15 @@
 import { useMemo } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../../db/db";
-import { ME_ID, type Trip, type TripExpense, type TripExpenseSplit, type TripSettlement } from "../../db/models";
+import {
+  ME_ID,
+  type SplitMode,
+  type Trip,
+  type TripExpense,
+  type TripExpenseItem,
+  type TripExpenseSplit,
+  type TripSettlement,
+} from "../../db/models";
 import { usePeople } from "../people/api";
 import {
   expenseLedgerEntries,
@@ -213,8 +221,11 @@ export interface NewTripExpenseInput {
   totalCents: number;
   paidByParticipantId: number;
   date: number;
-  splitMode: "equal" | "custom";
+  splitMode: SplitMode;
   splits: TripExpenseSplit[];
+  items?: TripExpenseItem[];
+  taxCents?: number;
+  tipCents?: number;
 }
 
 export async function addTripExpense(input: NewTripExpenseInput): Promise<number> {
@@ -226,6 +237,9 @@ export async function addTripExpense(input: NewTripExpenseInput): Promise<number
     date: input.date,
     splitMode: input.splitMode,
     splits: input.splits,
+    items: input.items,
+    taxCents: input.taxCents,
+    tipCents: input.tipCents,
     createdAt: Date.now(),
   });
 }
