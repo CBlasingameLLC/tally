@@ -49,10 +49,19 @@ npm run preview  # serve the production build
 - **Phase 4 — Reminders + export** ✅ due-date reminders with an in-app due
   list, opt-in web notifications, and a native-scheduler injection point for
   the Capacitor phase; export/import (JSON).
+- **Phase 6 — Trips** ✅ group expense splitting ("Mexico Trip"): add a trip,
+  add participants (yourself optional), log shared expenses with equal or
+  custom splits, get minimum-transaction settle-up suggestions, and record
+  settlements. Trip receipts and your trip balances fold into the normal
+  Home/person views, traceably.
 - **Phase 5 — Capacitor wrap** iOS + Android projects, native plugins, store
   metadata.
 
+Also queued from real-device testing feedback: itemized receipt-splitting
+with a tax/tip calculator (builds on Trips), visible settlement-offset notes
+on regular debts, a forgive-debt action, and richer profile stats/graphs.
+
 See the project structure under `src/`: `db/` (models + Dexie), `lib/`
-(`finance`, `format`, `export`, `platform`, `ocr`, `reminders`), `features/`
-(people, debts, payments, receipts, reminders, balances, settings), `pages/`,
-and `components/`.
+(`finance`, `format`, `export`, `platform`, `ocr`, `reminders`, `tripSplit`),
+`features/` (people, debts, payments, receipts, reminders, trips, balances,
+settings), `pages/`, and `components/`.

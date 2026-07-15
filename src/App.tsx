@@ -3,6 +3,8 @@ import { Route, Routes } from "react-router-dom";
 import { Home } from "./pages/Home";
 import { PersonPage } from "./pages/PersonPage";
 import { DebtPage } from "./pages/DebtPage";
+import { TripsPage } from "./pages/TripsPage";
+import { TripDetailPage } from "./pages/TripDetailPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { Modal } from "./components/Modal";
 import { DISCLAIMER_TEXT } from "./components/Disclaimer";
@@ -54,6 +56,8 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/person/:id" element={<PersonPage />} />
         <Route path="/debt/:id" element={<DebtPage />} />
+        <Route path="/trips" element={<TripsPage />} />
+        <Route path="/trip/:id" element={<TripDetailPage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Routes>
 

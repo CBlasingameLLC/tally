@@ -47,11 +47,71 @@ export interface Receipt {
   id?: number;
   debtId?: number;
   paymentId?: number;
+  tripExpenseId?: number;
   imageBlob: Blob;
   ocrText?: string;
   extractedMerchant?: string;
   extractedAmountCents?: number;
   extractedDate?: number;
+  createdAt: number;
+}
+
+// ---------- Trips (group expense splitting) ----------
+//
+// A Debt is strictly bilateral — personId + direction, always relative to the
+// implicit "me." A trip needs debts between ANY two participants (e.g. "Bob
+// owes Alice for the hotel," where neither is the device owner), which can't
+// be represented in Debt. Trips are therefore a parallel, self-contained
+// ledger: participants are Person ids plus the reserved ME_ID sentinel, and
+// TripExpense.splits records exactly who owes what share of each expense.
+
+/** Sentinel participant id for the device owner. Dexie's ++id starts at 1, so
+ *  0 never collides with a real Person id. */
+export const ME_ID = 0;
+
+export type TripStatus = "active" | "settled";
+export type SplitMode = "equal" | "custom";
+
+export interface Trip {
+  id?: number;
+  name: string;
+  note?: string;
+  currency: string;
+  /** Person ids, optionally including ME_ID. */
+  participantIds: number[];
+  status: TripStatus;
+  createdAt: number;
+}
+
+export interface TripExpenseSplit {
+  participantId: number;
+  /** This participant's share of the expense, in cents. */
+  amountCents: number;
+}
+
+export interface TripExpense {
+  id?: number;
+  tripId: number;
+  description: string;
+  totalCents: number;
+  paidByParticipantId: number;
+  date: number;
+  /** UI hint only — `splits` is always the source of truth for balances. */
+  splitMode: SplitMode;
+  /** Shares sum to totalCents. The payer may also appear here if they
+   *  consumed part of their own purchase. */
+  splits: TripExpenseSplit[];
+  createdAt: number;
+}
+
+export interface TripSettlement {
+  id?: number;
+  tripId: number;
+  fromParticipantId: number;
+  toParticipantId: number;
+  amountCents: number;
+  date: number;
+  note?: string;
   createdAt: number;
 }
 

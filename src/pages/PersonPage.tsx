@@ -10,6 +10,7 @@ import { ReceiptCapture, type CapturedReceipt } from "../components/ReceiptCaptu
 import {
   debtOutstandingCents,
   usePaymentsTotal,
+  usePersonBalanceBreakdown,
   usePersonNetCents,
 } from "../features/balances";
 import { useSettings } from "../features/settings";
@@ -48,6 +49,7 @@ export function PersonPage() {
   const person = usePerson(personId);
   const debts = useDebtsForPerson(personId);
   const net = usePersonNetCents(personId) ?? 0;
+  const breakdown = usePersonBalanceBreakdown(personId);
   const settings = useSettings();
   const currency = settings?.defaultCurrency ?? "USD";
   const navigate = useNavigate();
@@ -98,6 +100,30 @@ export function PersonPage() {
                 : `You owe ${person?.name ?? "them"}`}
           </div>
         </section>
+
+        {breakdown && breakdown.trips.length > 0 && (
+          <section className="card">
+            <div className="section-title">Breakdown</div>
+            <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0" }}>
+              <span className="muted">Direct</span>
+              <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                {formatMoney(Math.abs(breakdown.directCents), currency)}
+              </span>
+            </div>
+            {breakdown.trips.map((t) => (
+              <Link
+                key={t.tripId}
+                to={`/trip/${t.tripId}`}
+                style={{ display: "flex", justifyContent: "space-between", padding: "6px 0" }}
+              >
+                <span className="muted">{t.tripName}</span>
+                <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {formatMoney(Math.abs(t.netCents), currency)}
+                </span>
+              </Link>
+            ))}
+          </section>
+        )}
 
         <div className="section-title">Debts</div>
         {debts && debts.length > 0 ? (

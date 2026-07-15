@@ -1,0 +1,261 @@
+import { useMemo } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { db } from "../../db/db";
+import { ME_ID, type Trip, type TripExpense, type TripExpenseSplit, type TripSettlement } from "../../db/models";
+import { usePeople } from "../people/api";
+import {
+  expenseLedgerEntries,
+  participantNetCents,
+  settlementLedgerEntry,
+  simplifyDebts,
+  type LedgerEntry,
+  type ParticipantNet,
+  type SuggestedSettlement,
+} from "../../lib/tripSplit";
+
+export interface ParticipantOption {
+  id: number;
+  name: string;
+}
+
+/** "Me" plus every tracked person — the option list for participant/payer
+ *  pickers. ME_ID always sorts first. */
+export function useParticipantOptions(): ParticipantOption[] | undefined {
+  const people = usePeople();
+  return useMemo(() => {
+    if (!people) return undefined;
+    return [
+      { id: ME_ID, name: "Me" },
+      ...people.map((p) => ({ id: p.id!, name: p.name })),
+    ];
+  }, [people]);
+}
+
+export function participantLabel(
+  participantId: number,
+  options: ParticipantOption[] | undefined,
+): string {
+  if (participantId === ME_ID) return "Me";
+  return options?.find((o) => o.id === participantId)?.name ?? "Someone";
+}
+
+export function useTrips(): Trip[] | undefined {
+  return useLiveQuery(() =>
+    db.trips.orderBy("createdAt").reverse().toArray(),
+  );
+}
+
+export function useTrip(id: number | undefined): Trip | undefined {
+  return useLiveQuery(
+    () => (id === undefined ? undefined : db.trips.get(id)),
+    [id],
+  );
+}
+
+export function useTripExpenses(
+  tripId: number | undefined,
+): TripExpense[] | undefined {
+  return useLiveQuery(
+    () =>
+      tripId === undefined
+        ? []
+        : db.tripExpenses.where("tripId").equals(tripId).reverse().sortBy("date"),
+    [tripId],
+  );
+}
+
+export function useTripSettlements(
+  tripId: number | undefined,
+): TripSettlement[] | undefined {
+  return useLiveQuery(
+    () =>
+      tripId === undefined
+        ? []
+        : db.tripSettlements.where("tripId").equals(tripId).reverse().sortBy("date"),
+    [tripId],
+  );
+}
+
+/** Every trip a person (or ME_ID) participates in. Used to fold trip
+ *  balances into Home/Person views and to list a person's trips. */
+export function useTripsForParticipant(
+  participantId: number | undefined,
+): Trip[] | undefined {
+  return useLiveQuery(
+    () =>
+      participantId === undefined
+        ? []
+        : db.trips.where("participantIds").equals(participantId).toArray(),
+    [participantId],
+  );
+}
+
+/** Exported for balances.ts, which folds a participant's trip exposure into
+ *  the app-wide Home/Person balance views. */
+export async function ledgerEntriesForTrip(tripId: number): Promise<LedgerEntry[]> {
+  const [expenses, settlements] = await Promise.all([
+    db.tripExpenses.where("tripId").equals(tripId).toArray(),
+    db.tripSettlements.where("tripId").equals(tripId).toArray(),
+  ]);
+  const entries: LedgerEntry[] = [];
+  for (const e of expenses) {
+    entries.push(...expenseLedgerEntries(e.paidByParticipantId, e.splits));
+  }
+  for (const s of settlements) {
+    entries.push(settlementLedgerEntry(s));
+  }
+  return entries;
+}
+
+/** Every participant's net position within a trip (+ = owed to them). */
+export function useTripParticipantNets(
+  tripId: number | undefined,
+): ParticipantNet[] | undefined {
+  return useLiveQuery(async () => {
+    if (tripId === undefined) return [];
+    const trip = await db.trips.get(tripId);
+    if (!trip) return [];
+    const entries = await ledgerEntriesForTrip(tripId);
+    return trip.participantIds.map((participantId) => ({
+      participantId,
+      netCents: participantNetCents(entries, participantId),
+    }));
+  }, [tripId]);
+}
+
+/** Minimum-transaction settle-up suggestions for a trip. */
+export function useTripSuggestedSettlements(
+  tripId: number | undefined,
+): SuggestedSettlement[] | undefined {
+  const nets = useTripParticipantNets(tripId);
+  return nets ? simplifyDebts(nets) : undefined;
+}
+
+export interface NewTripInput {
+  name: string;
+  note?: string;
+  currency: string;
+  participantIds: number[];
+}
+
+export async function addTrip(input: NewTripInput): Promise<number> {
+  return db.trips.add({
+    name: input.name.trim(),
+    note: input.note?.trim() || undefined,
+    currency: input.currency,
+    participantIds: input.participantIds,
+    status: "active",
+    createdAt: Date.now(),
+  });
+}
+
+export async function updateTrip(id: number, patch: Partial<Trip>): Promise<void> {
+  await db.trips.update(id, patch);
+}
+
+export async function setTripStatus(
+  id: number,
+  status: Trip["status"],
+): Promise<void> {
+  await db.trips.update(id, { status });
+}
+
+export async function addTripParticipant(
+  tripId: number,
+  participantId: number,
+): Promise<void> {
+  const trip = await db.trips.get(tripId);
+  if (!trip || trip.participantIds.includes(participantId)) return;
+  await db.trips.update(tripId, {
+    participantIds: [...trip.participantIds, participantId],
+  });
+}
+
+/** Remove a participant from a trip. Callers should confirm with the user
+ *  first if the participant has a nonzero net (see useTripParticipantNets) —
+ *  this just performs the removal. */
+export async function removeTripParticipant(
+  tripId: number,
+  participantId: number,
+): Promise<void> {
+  const trip = await db.trips.get(tripId);
+  if (!trip) return;
+  await db.trips.update(tripId, {
+    participantIds: trip.participantIds.filter((id) => id !== participantId),
+  });
+}
+
+export async function deleteTrip(id: number): Promise<void> {
+  await db.transaction(
+    "rw",
+    db.trips,
+    db.tripExpenses,
+    db.tripSettlements,
+    db.receipts,
+    async () => {
+      const expenseIds = await db.tripExpenses
+        .where("tripId")
+        .equals(id)
+        .primaryKeys();
+      if (expenseIds.length > 0) {
+        await db.receipts.where("tripExpenseId").anyOf(expenseIds).delete();
+      }
+      await db.tripExpenses.where("tripId").equals(id).delete();
+      await db.tripSettlements.where("tripId").equals(id).delete();
+      await db.trips.delete(id);
+    },
+  );
+}
+
+export interface NewTripExpenseInput {
+  tripId: number;
+  description: string;
+  totalCents: number;
+  paidByParticipantId: number;
+  date: number;
+  splitMode: "equal" | "custom";
+  splits: TripExpenseSplit[];
+}
+
+export async function addTripExpense(input: NewTripExpenseInput): Promise<number> {
+  return db.tripExpenses.add({
+    tripId: input.tripId,
+    description: input.description.trim(),
+    totalCents: input.totalCents,
+    paidByParticipantId: input.paidByParticipantId,
+    date: input.date,
+    splitMode: input.splitMode,
+    splits: input.splits,
+    createdAt: Date.now(),
+  });
+}
+
+export async function deleteTripExpense(id: number): Promise<void> {
+  await db.transaction("rw", db.tripExpenses, db.receipts, async () => {
+    await db.receipts.where("tripExpenseId").equals(id).delete();
+    await db.tripExpenses.delete(id);
+  });
+}
+
+export async function addTripSettlement(
+  tripId: number,
+  fromParticipantId: number,
+  toParticipantId: number,
+  amountCents: number,
+  date: number = Date.now(),
+  note?: string,
+): Promise<number> {
+  return db.tripSettlements.add({
+    tripId,
+    fromParticipantId,
+    toParticipantId,
+    amountCents,
+    date,
+    note: note?.trim() || undefined,
+    createdAt: Date.now(),
+  });
+}
+
+export async function deleteTripSettlement(id: number): Promise<void> {
+  await db.tripSettlements.delete(id);
+}

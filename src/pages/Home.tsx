@@ -8,10 +8,11 @@ import {
   completeReminder,
   useUpcomingReminders,
 } from "../features/reminders/api";
+import { useTripParticipantNets, useTrips } from "../features/trips/api";
 import { useSettings } from "../features/settings";
 import { formatMoney } from "../lib/format";
 import { describeDue } from "../lib/reminders";
-import type { Person } from "../db/models";
+import { ME_ID, type Person, type Trip } from "../db/models";
 
 function initials(name: string): string {
   return name
@@ -95,6 +96,8 @@ export function Home() {
 
         <RemindersSection />
 
+        <TripsSection currency={currency} />
+
         <div className="section-title">People</div>
         {people && people.length > 0 ? (
           <div className="list">
@@ -174,6 +177,77 @@ function RemindersSection() {
         ))}
       </div>
     </>
+  );
+}
+
+function TripsSection({ currency }: { currency: string }) {
+  const trips = useTrips();
+  if (trips === undefined) return null;
+  const active = trips.filter((t) => t.status === "active").slice(0, 3);
+
+  return (
+    <>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <div className="section-title" style={{ margin: 0 }}>
+          Trips
+        </div>
+        <Link className="btn ghost" to="/trips">
+          {trips.length > 0 ? "View all" : "+ New"}
+        </Link>
+      </div>
+      {active.length > 0 ? (
+        <div className="list">
+          {active.map((t) => (
+            <TripHomeRow key={t.id} trip={t} currency={currency} />
+          ))}
+        </div>
+      ) : (
+        <Link className="row" to="/trips">
+          <span className="avatar">🧳</span>
+          <span className="grow">
+            <span className="title">Split costs with a group</span>
+            <br />
+            <span className="meta">
+              e.g. "Mexico Trip" — track who owes whom
+            </span>
+          </span>
+        </Link>
+      )}
+    </>
+  );
+}
+
+function TripHomeRow({ trip, currency }: { trip: Trip; currency: string }) {
+  const nets = useTripParticipantNets(trip.id);
+  const isParticipant = trip.participantIds.includes(ME_ID);
+  const myNet = nets?.find((n) => n.participantId === ME_ID)?.netCents;
+
+  return (
+    <Link className="row" to={`/trip/${trip.id}`}>
+      <span className="avatar">🧳</span>
+      <span className="grow">
+        <span className="title">{trip.name}</span>
+        <br />
+        <span className="meta">{trip.participantIds.length} people</span>
+      </span>
+      {isParticipant ? (
+        <span className={`amount ${!myNet ? "" : myNet > 0 ? "pos" : "neg"}`}>
+          {myNet === undefined
+            ? "…"
+            : myNet === 0
+              ? "—"
+              : formatMoney(Math.abs(myNet), currency)}
+        </span>
+      ) : (
+        <span className="pill">Not you</span>
+      )}
+    </Link>
   );
 }
 

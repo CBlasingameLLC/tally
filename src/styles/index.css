@@ -355,6 +355,29 @@ button {
   box-shadow: var(--shadow);
 }
 
+/* ---------- Chip toggle (multi-select participants) ---------- */
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chip.active {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: transparent;
+}
+
 /* ---------- Misc ---------- */
 .muted {
   color: var(--muted);

@@ -29,13 +29,23 @@ There is no linter/formatter configured. CI (`.github/workflows/ci.yml`) runs `n
 
 ## Architecture
 
-**Data layer (`src/db/`)** — `models.ts` holds all domain types; `db.ts` defines the Dexie/IndexedDB class (tables: people, debts, payments, receipts, reminders, settings) plus `getSettings`/`updateSettings` for the singleton settings row (id 1).
+**Data layer (`src/db/`)** — `models.ts` holds all domain types; `db.ts` defines the Dexie/IndexedDB class (tables: people, debts, payments, receipts, reminders, settings, trips, tripExpenses, tripSettlements) plus `getSettings`/`updateSettings` for the singleton settings row (id 1). Schema changes are additive `version(n)` bumps — see the Trips migration (v2) for the pattern.
 
-**Feature layer (`src/features/`)** — thin api modules per entity (`people`, `debts`, `payments`, `receipts`, `reminders`) exposing Dexie mutations plus reactive read hooks built on `dexie-react-hooks`' `useLiveQuery`. `balances.ts` is the money brain: balances are **computed, never stored** — `debtOutstandingCents` = principal + accrued interest − payments; `signedBalanceCents` applies debt direction (+ = they owe me); `usePersonNetCents` / `useOverallSummary` roll these up live.
+**Feature layer (`src/features/`)** — thin api modules per entity (`people`, `debts`, `payments`, `receipts`, `reminders`, `trips`) exposing Dexie mutations plus reactive read hooks built on `dexie-react-hooks`' `useLiveQuery`. `balances.ts` is the money brain: balances are **computed, never stored** — `debtOutstandingCents` = principal + accrued interest − payments; `signedBalanceCents` applies debt direction (+ = they owe me); `usePersonNetCents` / `useOverallSummary` roll these up live, additively folding in trip exposure (see Trips below).
 
-**Pure libs (`src/lib/`)** — `finance.ts` (simple/compound interest + amortization schedules; the most-tested code), `format.ts`, `export.ts` (JSON backup/restore — the only backup mechanism, since data is device-local), `ocr.ts`, `reminders.ts` (due-date/status/recurrence math + native-scheduler injection), `platform.ts`.
+**Pure libs (`src/lib/`)** — `finance.ts` (simple/compound interest + amortization schedules; the most-tested code), `format.ts`, `export.ts` (JSON backup/restore — the only backup mechanism, since data is device-local), `ocr.ts`, `reminders.ts` (due-date/status/recurrence math + native-scheduler injection), `platform.ts`, `tripSplit.ts` (group-expense netting/settlement math, see below).
 
-**UI (`src/pages/` + `src/components/`)** — `Home` (overall + people), `PersonPage` (a person's debts + add/edit debt), `DebtPage` (breakdown, payments, receipt, payment plan, edit), `SettingsPage`. Add/edit forms are `Modal` (bottom-sheet) subcomponents inside each page. Design tokens + light/dark theme are CSS variables in `src/styles/index.css`.
+**UI (`src/pages/` + `src/components/`)** — `Home` (overall + people + trips), `PersonPage` (a person's debts + add/edit debt + trip-balance breakdown), `DebtPage` (breakdown, payments, receipt, payment plan, edit), `TripsPage` (trip list + create), `TripDetailPage` (participants, expenses, settle-up, edit), `SettingsPage`. Add/edit forms are `Modal` (bottom-sheet) subcomponents inside each page. Design tokens + light/dark theme are CSS variables in `src/styles/index.css`.
+
+### Trips (group expense splitting)
+
+A `Debt` is strictly bilateral (`personId` + `direction`, always relative to the device owner). A trip needs debts between *any* two participants — e.g. two friends where neither is the device owner — so Trips are a **parallel, self-contained ledger**, not an extension of `Debt`:
+
+- `ME_ID = 0` (in `db/models.ts`) is a sentinel participant id for the device owner. It's optional — trips work fine without it, as a pure bystander ledger.
+- `TripExpense.splits` (`{participantId, amountCents}[]`) is always the source of truth for who owes what; `splitMode` is a UI hint only.
+- `src/lib/tripSplit.ts` is pure, unit-tested math: `equalSplit` (remainder-safe even division), `expenseLedgerEntries`/`settlementLedgerEntry` (convert expenses/settlements into directed `LedgerEntry`s — **note the settlement conversion reverses `from`/`to`**, since a payment cancels a debt rather than creating one), `pairwiseNetCents`/`participantNetCents` (positive = owed *to* the reference participant), and `simplifyDebts` (greedy minimum-transaction settle-up suggestions, display-only — raw expenses stay the source of truth).
+- `features/balances.ts` folds `ME_ID`'s trip exposure additively into `useOverallSummary`/`usePersonNetCents`; `usePersonBalanceBreakdown` exposes the split (Direct vs. per-trip) so PersonPage can show it traceably rather than silently merging numbers.
+- Receipts attach to a `tripExpenseId` the same reverse-lookup way they attach to a `debtId` (`useReceiptForTripExpense` mirrors `useReceiptForDebt`) — no separate receipt infrastructure.
 
 ### Gotcha: never write inside a `useLiveQuery` callback
 
@@ -61,5 +71,5 @@ Unit tests cover `finance.ts` and `ocr.ts`. For UI/flow changes, drive the real 
 ## Repo / workflow notes
 
 - Active development branch: `claude/debt-tracker-app-plan-867j0i`; work is reviewed via a draft PR into `main`.
-- Roadmap (see README): Phase 0–4 (core ledger, interest/plans, receipts, reminders) + backup + polish are done. Next: Phase 5 (Capacitor wrap — needs a Mac + Apple/Google dev accounts, so it can't be built in a cloud session), where the `setOcrProvider` / `setReminderScheduler` injection points get wired to real native plugins.
+- Roadmap (see README): Phase 0–4 (core ledger, interest/plans, receipts, reminders) + backup + polish + Phase 6 (Trips, group expense splitting) are done. Still queued from real-device testing feedback: itemized receipt-splitting with a tax/tip calculator (builds on Trips), settlement-offset notes on regular debts, forgive-debt + animation, and profile stats/graphs. Phase 5 (Capacitor wrap) needs a Mac + Apple/Google dev accounts, so it can't be built in a cloud session — the `setOcrProvider` / `setReminderScheduler` injection points are where native plugins get wired in when that's possible.
 - PWA manifest + service worker are configured in `vite.config.ts` (vite-plugin-pwa); icons live in `public/` (PNG 192/512 + maskable + apple-touch, generated from the SVGs).

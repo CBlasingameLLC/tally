@@ -6,6 +6,9 @@ import type {
   Receipt,
   Reminder,
   Settings,
+  Trip,
+  TripExpense,
+  TripSettlement,
 } from "./models";
 
 // Local-only database. Everything lives in the browser's IndexedDB; nothing is
@@ -18,6 +21,9 @@ export class TallyDB extends Dexie {
   receipts!: Table<Receipt, number>;
   reminders!: Table<Reminder, number>;
   settings!: Table<Settings, number>;
+  trips!: Table<Trip, number>;
+  tripExpenses!: Table<TripExpense, number>;
+  tripSettlements!: Table<TripSettlement, number>;
 
   constructor() {
     super("tally");
@@ -28,6 +34,19 @@ export class TallyDB extends Dexie {
       receipts: "++id, debtId, paymentId",
       reminders: "++id, debtId, dueDate",
       settings: "++id",
+    });
+    // v2 is purely additive — new trip tables only, no changes to existing
+    // stores, so no upgrade function is needed and all v1 data is untouched.
+    this.version(2).stores({
+      people: "++id, name, createdAt",
+      debts: "++id, personId, status, openedAt",
+      payments: "++id, debtId, date",
+      receipts: "++id, debtId, paymentId, tripExpenseId",
+      reminders: "++id, debtId, dueDate",
+      settings: "++id",
+      trips: "++id, status, createdAt, *participantIds",
+      tripExpenses: "++id, tripId, date",
+      tripSettlements: "++id, tripId, date",
     });
   }
 }

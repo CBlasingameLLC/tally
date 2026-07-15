@@ -6,6 +6,7 @@ import type { ExtractedReceipt } from "../../lib/ocr";
 export interface NewReceiptInput {
   debtId?: number;
   paymentId?: number;
+  tripExpenseId?: number;
   imageBlob: Blob;
   extracted?: ExtractedReceipt;
 }
@@ -14,6 +15,7 @@ export async function addReceipt(input: NewReceiptInput): Promise<number> {
   return db.receipts.add({
     debtId: input.debtId,
     paymentId: input.paymentId,
+    tripExpenseId: input.tripExpenseId,
     imageBlob: input.imageBlob,
     ocrText: input.extracted?.rawText,
     extractedMerchant: input.extracted?.merchant,
@@ -32,6 +34,18 @@ export function useReceiptForDebt(
         ? undefined
         : db.receipts.where("debtId").equals(debtId).first(),
     [debtId],
+  );
+}
+
+export function useReceiptForTripExpense(
+  tripExpenseId: number | undefined,
+): Receipt | undefined {
+  return useLiveQuery(
+    () =>
+      tripExpenseId === undefined
+        ? undefined
+        : db.receipts.where("tripExpenseId").equals(tripExpenseId).first(),
+    [tripExpenseId],
   );
 }
 

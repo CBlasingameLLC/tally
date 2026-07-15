@@ -9,36 +9,49 @@ import type {
   Person,
   Reminder,
   Settings,
+  Trip,
+  TripExpense,
+  TripSettlement,
 } from "../db/models";
 
 export interface TallyBackup {
   format: "tally-backup";
-  version: 1;
+  version: 2;
   exportedAt: number;
   people: Person[];
   debts: Debt[];
   payments: Payment[];
   reminders: Reminder[];
   settings: Settings[];
+  trips: Trip[];
+  tripExpenses: TripExpense[];
+  tripSettlements: TripSettlement[];
 }
 
 export async function buildBackup(): Promise<TallyBackup> {
-  const [people, debts, payments, reminders, settings] = await Promise.all([
-    db.people.toArray(),
-    db.debts.toArray(),
-    db.payments.toArray(),
-    db.reminders.toArray(),
-    db.settings.toArray(),
-  ]);
+  const [people, debts, payments, reminders, settings, trips, tripExpenses, tripSettlements] =
+    await Promise.all([
+      db.people.toArray(),
+      db.debts.toArray(),
+      db.payments.toArray(),
+      db.reminders.toArray(),
+      db.settings.toArray(),
+      db.trips.toArray(),
+      db.tripExpenses.toArray(),
+      db.tripSettlements.toArray(),
+    ]);
   return {
     format: "tally-backup",
-    version: 1,
+    version: 2,
     exportedAt: Date.now(),
     people,
     debts,
     payments,
     reminders,
     settings,
+    trips,
+    tripExpenses,
+    tripSettlements,
   };
 }
 
@@ -77,11 +90,16 @@ export async function restoreBackup(json: string): Promise<void> {
   }
   await db.transaction(
     "rw",
-    db.people,
-    db.debts,
-    db.payments,
-    db.reminders,
-    db.settings,
+    [
+      db.people,
+      db.debts,
+      db.payments,
+      db.reminders,
+      db.settings,
+      db.trips,
+      db.tripExpenses,
+      db.tripSettlements,
+    ],
     async () => {
       await Promise.all([
         db.people.clear(),
@@ -89,12 +107,19 @@ export async function restoreBackup(json: string): Promise<void> {
         db.payments.clear(),
         db.reminders.clear(),
         db.settings.clear(),
+        db.trips.clear(),
+        db.tripExpenses.clear(),
+        db.tripSettlements.clear(),
       ]);
       await db.people.bulkAdd(parsed.people ?? []);
       await db.debts.bulkAdd(parsed.debts ?? []);
       await db.payments.bulkAdd(parsed.payments ?? []);
       await db.reminders.bulkAdd(parsed.reminders ?? []);
       await db.settings.bulkAdd(parsed.settings ?? []);
+      // Older (v1) backups predate trips — fall back to empty.
+      await db.trips.bulkAdd(parsed.trips ?? []);
+      await db.tripExpenses.bulkAdd(parsed.tripExpenses ?? []);
+      await db.tripSettlements.bulkAdd(parsed.tripSettlements ?? []);
     },
   );
 }
