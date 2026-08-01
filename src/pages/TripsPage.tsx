@@ -20,7 +20,7 @@ function TripRow({ trip }: { trip: Trip }) {
   const myNet = nets?.find((n) => n.participantId === ME_ID)?.netCents;
 
   return (
-    <Link className="row" to={`/trip/${trip.id}`}>
+    <Link className="row" to={`/group/${trip.id}`}>
       <span className="avatar">🧳</span>
       <span className="grow">
         <span className="title">{trip.name}</span>
@@ -56,7 +56,7 @@ export function TripsPage() {
 
   return (
     <div className="app">
-      <Header title="Trips" back />
+      <Header title="Groups" back />
       <main className="app-main">
         {trips && trips.length > 0 ? (
           <div className="list">
@@ -67,7 +67,7 @@ export function TripsPage() {
         ) : (
           <div className="empty">
             <div className="big">🧳</div>
-            <p>No trips yet.</p>
+            <p>No groups yet.</p>
             <p className="muted">
               Start one to split costs across a group — "Mexico Trip," a
               roommate house fund, anything with more than one person.
@@ -78,7 +78,7 @@ export function TripsPage() {
 
       <button
         className="fab"
-        aria-label="New trip"
+        aria-label="New group"
         onClick={() => setAdding(true)}
       >
         +
@@ -115,7 +115,7 @@ function AddTripModal({ onClose }: { onClose: () => void }) {
 
   async function save() {
     if (!name.trim()) {
-      setError("Give the trip a name.");
+      setError("Give the group a name.");
       return;
     }
     if (selected.length < 2) {
@@ -129,11 +129,11 @@ function AddTripModal({ onClose }: { onClose: () => void }) {
       participantIds: selected,
     });
     onClose();
-    navigate(`/trip/${id}`);
+    navigate(`/group/${id}`);
   }
 
   return (
-    <Modal title="New trip" onClose={onClose}>
+    <Modal title="New group" onClose={onClose}>
       <div className="field">
         <label htmlFor="trip-name">Name</label>
         <input

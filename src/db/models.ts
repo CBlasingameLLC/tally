@@ -139,9 +139,21 @@ export interface Reminder {
   createdAt: number;
 }
 
+/** A cached currency-pair rate — fetched on demand (never automatically) or
+ *  typed in by hand. Powers the optional "≈ converted" estimate overlay and
+ *  the standalone Currency Calculator; never affects the underlying ledger. */
+export interface FxCache {
+  base: string;
+  quote: string;
+  rate: number;
+  fetchedAt: number;
+  manual: boolean;
+}
+
 export interface Settings {
   id?: number;
   theme: ThemePref;
   defaultCurrency: string;
   disclaimerAckAt?: number;
+  fxCache?: FxCache;
 }

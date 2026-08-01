@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { db } from "../db/db";
+import { db, peekSettings } from "../db/db";
 import { ME_ID, type Debt } from "../db/models";
 import { accruedInterestCents, debtBalanceCents } from "../lib/finance";
 import { ledgerEntriesForTrip } from "./trips/api";
@@ -68,45 +68,75 @@ async function myTripsNetCentsWithPerson(personId: number): Promise<number> {
   return net;
 }
 
-/** Net position with one person, in cents (+ = they owe me). Includes direct
- *  1:1 debts plus our shared-trip net. Live. */
+/**
+ * A net (or summary) amount tagged with its own currency. Balances never
+ * blend different currencies into one number — a person (or the whole
+ * portfolio) with debts in more than one currency gets one entry per
+ * currency here instead of a silently-summed total. Sorted so the app's
+ * default currency comes first.
+ */
+export interface CurrencyNet {
+  currency: string;
+  netCents: number;
+}
+
+function addToMap(map: Map<string, number>, currency: string, cents: number) {
+  map.set(currency, (map.get(currency) ?? 0) + cents);
+}
+
+function toSortedNets(map: Map<string, number>, primaryCurrency: string): CurrencyNet[] {
+  const entries = [...map.entries()].filter(([, cents]) => cents !== 0);
+  if (entries.length === 0) return [{ currency: primaryCurrency, netCents: 0 }];
+  entries.sort(([a], [b]) =>
+    a === primaryCurrency ? -1 : b === primaryCurrency ? 1 : a.localeCompare(b),
+  );
+  return entries.map(([currency, netCents]) => ({ currency, netCents }));
+}
+
+/** Net position with one person, one entry per currency (+ = they owe me).
+ *  Includes direct 1:1 debts plus our shared-trip net (trips are always
+ *  denominated in the app's default currency today, since trip currency
+ *  isn't user-editable yet). Live. */
 export function usePersonNetCents(
   personId: number | undefined,
-): number | undefined {
+): CurrencyNet[] | undefined {
   return useLiveQuery(async () => {
-    if (personId === undefined) return 0;
+    if (personId === undefined) return [];
+    const settings = await peekSettings();
     const debts = await db.debts.where("personId").equals(personId).toArray();
-    let net = 0;
+    const byCurrency = new Map<string, number>();
     for (const debt of debts) {
       if (debt.status !== "open") continue;
       const total = await paymentsTotalFor(debt.id!);
-      net += signedBalanceCents(debt, total);
+      addToMap(byCurrency, debt.currency, signedBalanceCents(debt, total));
     }
-    net += await myTripsNetCentsWithPerson(personId);
-    return net;
+    addToMap(byCurrency, settings.defaultCurrency, await myTripsNetCentsWithPerson(personId));
+    return toSortedNets(byCurrency, settings.defaultCurrency);
   }, [personId]);
 }
 
 export interface TripContribution {
   tripId: number;
   tripName: string;
+  currency: string;
   netCents: number;
 }
 
-/** Breakdown of a person's balance into "Direct" (1:1 debts) plus one entry
- *  per shared trip, so combined numbers stay traceable instead of silently
- *  merging. Used on PersonPage. */
+/** Breakdown of a person's balance into "Direct" (1:1 debts, one entry per
+ *  currency) plus one entry per shared trip, so combined numbers stay
+ *  traceable instead of silently merging. Used on PersonPage. */
 export function usePersonBalanceBreakdown(
   personId: number | undefined,
-): { directCents: number; trips: TripContribution[] } | undefined {
+): { direct: CurrencyNet[]; trips: TripContribution[] } | undefined {
   return useLiveQuery(async () => {
-    if (personId === undefined) return { directCents: 0, trips: [] };
+    if (personId === undefined) return { direct: [], trips: [] };
+    const settings = await peekSettings();
     const debts = await db.debts.where("personId").equals(personId).toArray();
-    let directCents = 0;
+    const directByCurrency = new Map<string, number>();
     for (const debt of debts) {
       if (debt.status !== "open") continue;
       const total = await paymentsTotalFor(debt.id!);
-      directCents += signedBalanceCents(debt, total);
+      addToMap(directByCurrency, debt.currency, signedBalanceCents(debt, total));
     }
     const myTrips = await db.trips.where("participantIds").equals(ME_ID).toArray();
     const trips: TripContribution[] = [];
@@ -115,35 +145,58 @@ export function usePersonBalanceBreakdown(
       const entries = await ledgerEntriesForTrip(trip.id!);
       const netCents = pairwiseNetCents(entries, ME_ID, personId);
       if (netCents !== 0) {
-        trips.push({ tripId: trip.id!, tripName: trip.name, netCents });
+        trips.push({ tripId: trip.id!, tripName: trip.name, currency: trip.currency, netCents });
       }
     }
-    return { directCents, trips };
+    return { direct: toSortedNets(directByCurrency, settings.defaultCurrency), trips };
   }, [personId]);
 }
 
-export interface OverallSummary {
+export interface CurrencySummary {
+  currency: string;
   netCents: number;
   owedToMeCents: number;
   iOweCents: number;
 }
 
-/** Whole-portfolio summary across every open debt plus my trip exposure. Live. */
-export function useOverallSummary(): OverallSummary | undefined {
+/** Whole-portfolio summary across every open debt plus my trip exposure, one
+ *  entry per currency actually in play (the app's default currency always
+ *  appears, even at zero, so the summary card always has something to show).
+ *  Live. */
+export function useOverallSummary(): CurrencySummary[] | undefined {
   return useLiveQuery(async () => {
+    const settings = await peekSettings();
     const debts = await db.debts.where("status").equals("open").toArray();
-    let owedToMe = 0;
-    let iOwe = 0;
+    const owedByCurrency = new Map<string, number>();
+    const oweByCurrency = new Map<string, number>();
     for (const debt of debts) {
       const total = await paymentsTotalFor(debt.id!);
       const signed = signedBalanceCents(debt, total);
-      if (signed >= 0) owedToMe += signed;
-      else iOwe += -signed;
+      if (signed >= 0) addToMap(owedByCurrency, debt.currency, signed);
+      else addToMap(oweByCurrency, debt.currency, -signed);
     }
     const tripsNet = await myTripsNetCents();
-    if (tripsNet >= 0) owedToMe += tripsNet;
-    else iOwe += -tripsNet;
-    return { netCents: owedToMe - iOwe, owedToMeCents: owedToMe, iOweCents: iOwe };
+    if (tripsNet >= 0) addToMap(owedByCurrency, settings.defaultCurrency, tripsNet);
+    else addToMap(oweByCurrency, settings.defaultCurrency, -tripsNet);
+
+    const currencies = new Set([
+      settings.defaultCurrency,
+      ...owedByCurrency.keys(),
+      ...oweByCurrency.keys(),
+    ]);
+    const result: CurrencySummary[] = [...currencies].map((currency) => {
+      const owedToMeCents = owedByCurrency.get(currency) ?? 0;
+      const iOweCents = oweByCurrency.get(currency) ?? 0;
+      return { currency, owedToMeCents, iOweCents, netCents: owedToMeCents - iOweCents };
+    });
+    result.sort((a, b) =>
+      a.currency === settings.defaultCurrency
+        ? -1
+        : b.currency === settings.defaultCurrency
+          ? 1
+          : a.currency.localeCompare(b.currency),
+    );
+    return result;
   });
 }
 

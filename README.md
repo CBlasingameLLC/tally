@@ -11,8 +11,14 @@ Store and Google Play later.
 
 - **The app never moves money.** It's a ledger, not a payments app.
 - **All data stays on your device** (IndexedDB). No accounts, no backend, no
-  analytics, no network calls with your data. Backup/restore via JSON export is
-  the only way data leaves the phone — and only when *you* export it.
+  analytics. Backup/restore via JSON export is the only way data leaves the
+  phone — and only when *you* export it.
+- **One narrow, opt-in network exception:** the Currency Calculator can fetch
+  a live exchange rate, but only when you tap "Fetch today's rate" — never
+  automatically or in the background. That request sends nothing but a
+  currency pair (e.g. "USD to EUR"); no personal or ledger data ever leaves
+  the device. Skip it entirely and type in a rate yourself if you'd rather
+  keep the app fully offline.
 - **Not a lender, not financial advice.** Interest/plan figures are estimates
   you configure yourself.
 
@@ -49,11 +55,13 @@ npm run preview  # serve the production build
 - **Phase 4 — Reminders + export** ✅ due-date reminders with an in-app due
   list, opt-in web notifications, and a native-scheduler injection point for
   the Capacitor phase; export/import (JSON).
-- **Phase 6 — Trips** ✅ group expense splitting ("Mexico Trip"): add a trip,
-  add participants (yourself optional), log shared expenses with equal,
-  custom, or itemized splits, get minimum-transaction settle-up suggestions,
-  and record settlements. Trip receipts and your trip balances fold into the
-  normal Home/person views, traceably.
+- **Phase 6 — Groups** ✅ group expense splitting ("Mexico Trip," a roommate
+  house fund, anything with more than one person): create a group, add
+  participants (yourself optional), log shared expenses with equal, custom,
+  or itemized splits, get minimum-transaction settle-up suggestions, and
+  record settlements. Group receipts and your group balances fold into the
+  normal Home/person views, traceably — including an itemized, expandable
+  view of a group's activity right from that person's own profile.
 - **Phase 7 — Itemized receipt splitting** ✅ scan (or manually enter) a
   receipt's line items, assign each one to whoever ordered it (shared items
   supported), and tax/tip get fairly prorated across whoever has items. Each
@@ -65,6 +73,22 @@ npm run preview  # serve the production build
   counting toward lifetime stats in its own bucket. Person profiles (and
   Home, portfolio-wide) now show lifetime totals — lent / borrowed / repaid
   / forgiven — plus a balance-over-time trend chart per person.
+- **Phase 9 — Groups refinement, currency, layout, icon** ✅ from real-device
+  feedback: group expenses are now editable, not just add/delete; a group's
+  participant rows link to their own profile; settle-up suggestions accept a
+  partial amount instead of only the full suggested payment, and a new
+  settlement history list lets you delete a mis-recorded settlement (the
+  debt it paid off reopens); individual debts can be logged in a currency
+  other than your default without changing it app-wide (balances never
+  blend currencies — a person with debts in two currencies shows two
+  totals, never one silently-summed number); a new Currency Calculator
+  converts between currencies using a rate you fetch on demand or type in
+  yourself, and an optional "≈ converted" estimate line appears on top of
+  (never instead of) the real per-currency totals once you've used it;
+  Home and person profiles got shorter (lifetime stats moved to their own
+  page / a collapsed-by-default section) and the whole app got a tighter,
+  denser spacing pass; the PWA icon's glyph — previously a few percent off
+  center in its own canvas — is now pixel-verified centered.
 - **Phase 5 — Capacitor wrap** iOS + Android projects, native plugins, store
   metadata.
 
@@ -73,6 +97,7 @@ notes on regular debts.
 
 See the project structure under `src/`: `db/` (models + Dexie), `lib/`
 (`finance`, `format`, `export`, `platform`, `ocr`, `reminders`, `tripSplit`,
-`stats`), `features/` (people, debts, payments, receipts, reminders, trips,
-stats, balances, settings), `pages/`, and `components/` (including
-`BalanceChart`, `StatGrid`).
+`stats`, `currency`), `features/` (people, debts, payments, receipts,
+reminders, trips, stats, balances, settings), `pages/` (including the
+Currency Calculator and the standalone Stats page), and `components/`
+(including `BalanceChart`, `StatGrid`).

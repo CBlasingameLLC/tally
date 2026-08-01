@@ -14,13 +14,21 @@ import {
   usePaymentsTotal,
   usePersonBalanceBreakdown,
   usePersonNetCents,
+  type TripContribution,
 } from "../features/balances";
+import {
+  participantLabel,
+  useParticipantOptions,
+  useTripActivityForParticipant,
+} from "../features/trips/api";
 import { usePersonStats } from "../features/stats";
 import { useSettings } from "../features/settings";
+import { CURRENCIES } from "./SettingsPage";
+import { estimateInBase } from "../lib/currency";
 import { formatMoney, formatDate, parseMoneyToCents } from "../lib/format";
 import type { Debt, DebtDirection, InterestType, Person } from "../db/models";
 
-function DebtRow({ debt, currency }: { debt: Debt; currency: string }) {
+function DebtRow({ debt }: { debt: Debt }) {
   const paid = usePaymentsTotal(debt.id) ?? 0;
   const forgiven = debt.status === "forgiven";
   const outstanding = debtOutstandingCents(debt, paid, debt.forgivenAt ?? Date.now());
@@ -43,9 +51,112 @@ function DebtRow({ debt, currency }: { debt: Debt; currency: string }) {
         className={`amount ${settled || forgiven ? "" : debt.direction === "owedToMe" ? "pos" : "neg"}`}
         style={forgiven ? { textDecoration: "line-through" } : undefined}
       >
-        {formatMoney(outstanding, currency)}
+        {formatMoney(outstanding, debt.currency)}
       </span>
     </Link>
+  );
+}
+
+function TripBreakdownRow({
+  personId,
+  contribution,
+}: {
+  personId: number;
+  contribution: TripContribution;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const options = useParticipantOptions();
+  const activity = useTripActivityForParticipant(
+    expanded ? contribution.tripId : undefined,
+    personId,
+  );
+
+  return (
+    <div style={{ padding: "6px 0" }}>
+      <button
+        type="button"
+        onClick={() => setExpanded((e) => !e)}
+        style={{
+          display: "flex",
+          width: "100%",
+          justifyContent: "space-between",
+          background: "none",
+          border: "none",
+          padding: 0,
+          font: "inherit",
+          color: "inherit",
+          cursor: "pointer",
+        }}
+      >
+        <span className="muted">
+          {contribution.tripName} {expanded ? "▴" : "▾"}
+        </span>
+        <span style={{ fontVariantNumeric: "tabular-nums" }}>
+          {formatMoney(Math.abs(contribution.netCents), contribution.currency)}
+        </span>
+      </button>
+      {expanded && (
+        <div style={{ marginTop: 6, paddingLeft: 4 }}>
+          {!activity || (activity.expenses.length === 0 && activity.settlements.length === 0) ? (
+            <p className="muted" style={{ fontSize: "0.8rem" }}>
+              {activity ? "No activity yet." : "Loading…"}
+            </p>
+          ) : (
+            <>
+              {activity.expenses.map((e) => {
+                const share = e.splits.find((s) => s.participantId === personId)?.amountCents ?? 0;
+                const paidByThem = e.paidByParticipantId === personId;
+                return (
+                  <div
+                    key={`e${e.id}`}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      fontSize: "0.85rem",
+                      padding: "3px 0",
+                    }}
+                  >
+                    <span className="muted">
+                      {formatDate(e.date)} · {e.description || "Expense"}
+                      {paidByThem ? " (paid)" : " (share)"}
+                    </span>
+                    <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                      {formatMoney(share, contribution.currency)}
+                    </span>
+                  </div>
+                );
+              })}
+              {activity.settlements.map((s) => (
+                <div
+                  key={`s${s.id}`}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    fontSize: "0.85rem",
+                    padding: "3px 0",
+                  }}
+                >
+                  <span className="muted">
+                    {formatDate(s.date)} · {participantLabel(s.fromParticipantId, options)} →{" "}
+                    {participantLabel(s.toParticipantId, options)}
+                  </span>
+                  <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                    {formatMoney(s.amountCents, contribution.currency)}
+                  </span>
+                </div>
+              ))}
+            </>
+          )}
+          <Link
+            to={`/group/${contribution.tripId}`}
+            className="btn ghost"
+            style={{ marginTop: 6, display: "inline-block" }}
+          >
+            Open group →
+          </Link>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -54,7 +165,7 @@ export function PersonPage() {
   const personId = id ? Number(id) : undefined;
   const person = usePerson(personId);
   const debts = useDebtsForPerson(personId);
-  const net = usePersonNetCents(personId) ?? 0;
+  const nets = usePersonNetCents(personId);
   const breakdown = usePersonBalanceBreakdown(personId);
   const stats = usePersonStats(personId);
   const settings = useSettings();
@@ -62,6 +173,14 @@ export function PersonPage() {
   const navigate = useNavigate();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
+  const primaryNet = nets?.[0]?.netCents ?? 0;
+  const extraNets = nets?.slice(1) ?? [];
+  const estimatedTotal = extraNets.reduce<number | null>((sum, n) => {
+    if (sum === null) return null;
+    const est = estimateInBase(n.netCents, n.currency, currency, settings?.fxCache);
+    return est === null ? null : sum + est;
+  }, primaryNet);
 
   if (personId === undefined) return null;
 
@@ -96,49 +215,95 @@ export function PersonPage() {
       />
       <main className="app-main">
         <section className="card summary-card">
-          <div className={`net ${net === 0 ? "" : net > 0 ? "pos" : "neg"}`}>
-            {formatMoney(Math.abs(net), currency)}
+          <div className={`net ${primaryNet === 0 ? "" : primaryNet > 0 ? "pos" : "neg"}`}>
+            {formatMoney(Math.abs(primaryNet), currency)}
           </div>
           <div className="sub">
-            {net === 0
+            {primaryNet === 0
               ? "Settled up"
-              : net > 0
+              : primaryNet > 0
                 ? `${person?.name ?? "They"} owes you`
                 : `You owe ${person?.name ?? "them"}`}
           </div>
+          {extraNets.length > 0 && (
+            <div className="summary-split">
+              {extraNets.map((n) => (
+                <div key={n.currency}>
+                  <div className="label">{n.currency}</div>
+                  <div className={`value ${n.netCents === 0 ? "" : n.netCents > 0 ? "pos" : "neg"}`}>
+                    {formatMoney(Math.abs(n.netCents), n.currency)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {estimatedTotal !== null && extraNets.length > 0 && (
+            <p className="muted" style={{ fontSize: "0.8rem", marginTop: 8 }}>
+              ≈ {formatMoney(Math.abs(estimatedTotal), currency)} total, converting foreign
+              balances with your Currency Calculator rate
+            </p>
+          )}
         </section>
 
-        {breakdown && breakdown.trips.length > 0 && (
+        {breakdown && (breakdown.trips.length > 0 || breakdown.direct.length > 1) && (
           <section className="card">
             <div className="section-title">Breakdown</div>
-            <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0" }}>
-              <span className="muted">Direct</span>
-              <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                {formatMoney(Math.abs(breakdown.directCents), currency)}
-              </span>
-            </div>
-            {breakdown.trips.map((t) => (
-              <Link
-                key={t.tripId}
-                to={`/trip/${t.tripId}`}
+            {breakdown.direct.map((d) => (
+              <div
+                key={d.currency}
                 style={{ display: "flex", justifyContent: "space-between", padding: "6px 0" }}
               >
-                <span className="muted">{t.tripName}</span>
+                <span className="muted">Direct{d.currency !== currency ? ` (${d.currency})` : ""}</span>
                 <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                  {formatMoney(Math.abs(t.netCents), currency)}
+                  {formatMoney(Math.abs(d.netCents), d.currency)}
                 </span>
-              </Link>
+              </div>
+            ))}
+            {breakdown.trips.map((t) => (
+              <TripBreakdownRow key={t.tripId} personId={personId} contribution={t} />
             ))}
           </section>
         )}
 
         {stats && (
           <section className="card">
-            <div className="section-title">Stats</div>
-            <StatGrid totals={stats.totals} currency={currency} />
-            <div style={{ marginTop: 14 }}>
-              <BalanceChart points={stats.history} currency={currency} />
-            </div>
+            <button
+              type="button"
+              onClick={() => setStatsOpen((o) => !o)}
+              style={{
+                display: "flex",
+                width: "100%",
+                justifyContent: "space-between",
+                alignItems: "center",
+                background: "none",
+                border: "none",
+                padding: 0,
+                font: "inherit",
+                color: "inherit",
+                cursor: "pointer",
+              }}
+            >
+              <span className="section-title" style={{ margin: 0 }}>
+                Stats
+              </span>
+              <span className="muted">{statsOpen ? "▴" : "▾"}</span>
+            </button>
+            {statsOpen && (
+              <>
+                <div style={{ marginTop: 10 }}>
+                  <StatGrid totals={stats.totals} currency={stats.currency} />
+                </div>
+                <div style={{ marginTop: 14 }}>
+                  <BalanceChart points={stats.history} currency={stats.currency} />
+                </div>
+                {stats.hasExcludedCurrency && (
+                  <p className="muted" style={{ fontSize: "0.8rem", marginTop: 8 }}>
+                    Shows activity in {stats.currency} only — foreign-currency debts are on the
+                    ledger but not included here yet.
+                  </p>
+                )}
+              </>
+            )}
           </section>
         )}
 
@@ -146,7 +311,7 @@ export function PersonPage() {
         {debts && debts.length > 0 ? (
           <div className="list">
             {debts.map((d) => (
-              <DebtRow key={d.id} debt={d} currency={currency} />
+              <DebtRow key={d.id} debt={d} />
             ))}
           </div>
         ) : (
@@ -237,6 +402,7 @@ function AddDebtModal({
   const navigate = useNavigate();
   const [direction, setDirection] = useState<DebtDirection>("owedToMe");
   const [amount, setAmount] = useState("");
+  const [debtCurrency, setDebtCurrency] = useState(currency);
   const [description, setDescription] = useState("");
   const [interestType, setInterestType] = useState<InterestType>("none");
   const [ratePercent, setRatePercent] = useState("");
@@ -263,7 +429,7 @@ function AddDebtModal({
       personId,
       direction,
       principalCents,
-      currency,
+      currency: debtCurrency,
       openedAt: Date.now(),
       description: description.trim() || undefined,
       interestType,
@@ -302,17 +468,33 @@ function AddDebtModal({
         </div>
       </div>
 
-      <div className="field">
-        <label htmlFor="amount">Amount</label>
-        <input
-          id="amount"
-          className="num"
-          inputMode="decimal"
-          autoFocus
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          placeholder="0.00"
-        />
+      <div className="field-row">
+        <div className="field">
+          <label htmlFor="amount">Amount</label>
+          <input
+            id="amount"
+            className="num"
+            inputMode="decimal"
+            autoFocus
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="0.00"
+          />
+        </div>
+        <div className="field" style={{ flex: "0 0 90px" }}>
+          <label htmlFor="debt-currency">Currency</label>
+          <select
+            id="debt-currency"
+            value={debtCurrency}
+            onChange={(e) => setDebtCurrency(e.target.value)}
+          >
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       <div className="field">

@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { Header } from "../components/Header";
 import { DISCLAIMER_TEXT } from "../components/Disclaimer";
 import { applyTheme, updateSettings, useSettings } from "../features/settings";
@@ -9,7 +10,7 @@ import {
 } from "../lib/platform";
 import type { ThemePref } from "../db/models";
 
-const CURRENCIES = ["USD", "EUR", "GBP", "CAD", "AUD", "JPY", "MXN", "INR"];
+export const CURRENCIES = ["USD", "EUR", "GBP", "CAD", "AUD", "JPY", "MXN", "INR"];
 
 export function SettingsPage() {
   const settings = useSettings();
@@ -82,6 +83,13 @@ export function SettingsPage() {
               ))}
             </select>
           </div>
+          <p className="muted" style={{ marginBottom: 0 }}>
+            Individual debts can use a different currency — set that when you
+            add one. Balances never blend currencies together.
+          </p>
+          <Link className="btn block" to="/currency" style={{ marginTop: 10 }}>
+            Currency calculator
+          </Link>
         </section>
 
         <section className="card">

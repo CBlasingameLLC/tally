@@ -139,6 +139,40 @@ export function useTripSuggestedSettlements(
   return nets ? simplifyDebts(nets) : undefined;
 }
 
+export interface TripActivity {
+  expenses: TripExpense[];
+  settlements: TripSettlement[];
+}
+
+/** A participant's itemized activity within one trip — every expense they
+ *  paid or had a share in, plus every settlement they sent/received. Used
+ *  to surface "the debts present in a group" on that person's own profile,
+ *  not just the net number. */
+export function useTripActivityForParticipant(
+  tripId: number | undefined,
+  participantId: number | undefined,
+): TripActivity | undefined {
+  return useLiveQuery(async () => {
+    if (tripId === undefined || participantId === undefined) {
+      return { expenses: [], settlements: [] };
+    }
+    const [expenses, settlements] = await Promise.all([
+      db.tripExpenses.where("tripId").equals(tripId).reverse().sortBy("date"),
+      db.tripSettlements.where("tripId").equals(tripId).reverse().sortBy("date"),
+    ]);
+    return {
+      expenses: expenses.filter(
+        (e) =>
+          e.paidByParticipantId === participantId ||
+          e.splits.some((s) => s.participantId === participantId),
+      ),
+      settlements: settlements.filter(
+        (s) => s.fromParticipantId === participantId || s.toParticipantId === participantId,
+      ),
+    };
+  }, [tripId, participantId]);
+}
+
 export interface NewTripInput {
   name: string;
   note?: string;
@@ -241,6 +275,17 @@ export async function addTripExpense(input: NewTripExpenseInput): Promise<number
     taxCents: input.taxCents,
     tipCents: input.tipCents,
     createdAt: Date.now(),
+  });
+}
+
+export async function updateTripExpense(
+  id: number,
+  patch: Partial<NewTripExpenseInput>,
+): Promise<void> {
+  const { description, ...rest } = patch;
+  await db.tripExpenses.update(id, {
+    ...rest,
+    ...(description !== undefined ? { description: description.trim() } : {}),
   });
 }
 

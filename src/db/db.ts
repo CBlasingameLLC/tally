@@ -69,6 +69,18 @@ export async function getSettings(): Promise<Settings> {
   return DEFAULT_SETTINGS;
 }
 
+/**
+ * Read-only variant of `getSettings` — falls back to in-memory defaults
+ * instead of writing them. Dexie runs `useLiveQuery` callbacks in a
+ * read-only transaction, so anything read from inside one (balances.ts,
+ * stats.ts) must use this instead of `getSettings`, which self-seeds via a
+ * write and would throw `ReadOnlyError` the first time it's called before
+ * `ensureSettings()` has run.
+ */
+export async function peekSettings(): Promise<Settings> {
+  return (await db.settings.get(SETTINGS_ID)) ?? DEFAULT_SETTINGS;
+}
+
 export async function updateSettings(patch: Partial<Settings>): Promise<void> {
   const current = await getSettings();
   await db.settings.put({ ...current, ...patch, id: SETTINGS_ID });
