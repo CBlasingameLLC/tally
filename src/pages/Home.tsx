@@ -10,8 +10,7 @@ import {
 } from "../features/reminders/api";
 import { useTripParticipantNets, useTrips } from "../features/trips/api";
 import { useSettings } from "../features/settings";
-import { useOverallStats } from "../features/stats";
-import { StatGrid } from "../components/StatGrid";
+import { estimateInBase } from "../lib/currency";
 import { formatMoney } from "../lib/format";
 import { describeDue } from "../lib/reminders";
 import { ME_ID, type Person, type Trip } from "../db/models";
@@ -24,10 +23,12 @@ function initials(name: string): string {
     .join("");
 }
 
-function PersonRow({ person, currency }: { person: Person; currency: string }) {
-  const net = usePersonNetCents(person.id);
-  const cents = net ?? 0;
+function PersonRow({ person }: { person: Person }) {
+  const nets = usePersonNetCents(person.id);
+  const primary = nets?.[0];
+  const cents = primary?.netCents ?? 0;
   const settled = cents === 0;
+  const extra = (nets?.length ?? 0) - 1;
   return (
     <Link className="row" to={`/person/${person.id}`}>
       <span className="avatar">{initials(person.name)}</span>
@@ -35,15 +36,12 @@ function PersonRow({ person, currency }: { person: Person; currency: string }) {
         <span className="title">{person.name}</span>
         <br />
         <span className="meta">
-          {settled
-            ? "Settled up"
-            : cents > 0
-              ? "owes you"
-              : "you owe"}
+          {settled ? "Settled up" : cents > 0 ? "owes you" : "you owe"}
+          {extra > 0 ? ` · +${extra} more currenc${extra === 1 ? "y" : "ies"}` : ""}
         </span>
       </span>
       <span className={`amount ${settled ? "" : cents > 0 ? "pos" : "neg"}`}>
-        {settled ? "—" : formatMoney(Math.abs(cents), currency)}
+        {settled ? "—" : formatMoney(Math.abs(cents), primary?.currency ?? "USD")}
       </span>
     </Link>
   );
@@ -51,13 +49,19 @@ function PersonRow({ person, currency }: { person: Person; currency: string }) {
 
 export function Home() {
   const people = usePeople();
-  const summary = useOverallSummary();
-  const stats = useOverallStats();
+  const summaries = useOverallSummary();
   const settings = useSettings();
   const currency = settings?.defaultCurrency ?? "USD";
   const [adding, setAdding] = useState(false);
 
-  const net = summary?.netCents ?? 0;
+  const primary = summaries?.[0];
+  const net = primary?.netCents ?? 0;
+  const extraSummaries = summaries?.slice(1) ?? [];
+  const estimatedTotal = extraSummaries.reduce<number | null>((sum, s) => {
+    if (sum === null) return null;
+    const est = estimateInBase(s.netCents, s.currency, currency, settings?.fxCache);
+    return est === null ? null : sum + est;
+  }, net);
 
   return (
     <div className="app">
@@ -85,34 +89,48 @@ export function Home() {
             <div>
               <div className="label">Owed to you</div>
               <div className="value pos">
-                {formatMoney(summary?.owedToMeCents ?? 0, currency)}
+                {formatMoney(primary?.owedToMeCents ?? 0, currency)}
               </div>
             </div>
             <div>
               <div className="label">You owe</div>
               <div className="value neg">
-                {formatMoney(summary?.iOweCents ?? 0, currency)}
+                {formatMoney(primary?.iOweCents ?? 0, currency)}
               </div>
             </div>
           </div>
+          {extraSummaries.length > 0 && (
+            <div className="summary-split">
+              {extraSummaries.map((s) => (
+                <div key={s.currency}>
+                  <div className="label">{s.currency}</div>
+                  <div className={`value ${s.netCents === 0 ? "" : s.netCents > 0 ? "pos" : "neg"}`}>
+                    {formatMoney(Math.abs(s.netCents), s.currency)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {estimatedTotal !== null && extraSummaries.length > 0 && (
+            <p className="muted" style={{ fontSize: "0.8rem", marginTop: 8 }}>
+              ≈ {formatMoney(Math.abs(estimatedTotal), currency)} total, converting foreign
+              balances with your Currency Calculator rate
+            </p>
+          )}
+          <Link className="btn ghost" to="/stats" style={{ marginTop: 10 }}>
+            View lifetime stats →
+          </Link>
         </section>
 
         <RemindersSection />
 
         <TripsSection currency={currency} />
 
-        {stats && (stats.totals.lentCents > 0 || stats.totals.borrowedCents > 0) && (
-          <section className="card">
-            <div className="section-title">Lifetime stats</div>
-            <StatGrid totals={stats.totals} currency={currency} />
-          </section>
-        )}
-
         <div className="section-title">People</div>
         {people && people.length > 0 ? (
           <div className="list">
             {people.map((p) => (
-              <PersonRow key={p.id} person={p} currency={currency} />
+              <PersonRow key={p.id} person={p} />
             ))}
           </div>
         ) : (
@@ -205,9 +223,9 @@ function TripsSection({ currency }: { currency: string }) {
         }}
       >
         <div className="section-title" style={{ margin: 0 }}>
-          Trips
+          Groups
         </div>
-        <Link className="btn ghost" to="/trips">
+        <Link className="btn ghost" to="/groups">
           {trips.length > 0 ? "View all" : "+ New"}
         </Link>
       </div>
@@ -218,7 +236,7 @@ function TripsSection({ currency }: { currency: string }) {
           ))}
         </div>
       ) : (
-        <Link className="row" to="/trips">
+        <Link className="row" to="/groups">
           <span className="avatar">🧳</span>
           <span className="grow">
             <span className="title">Split costs with a group</span>
@@ -239,7 +257,7 @@ function TripHomeRow({ trip, currency }: { trip: Trip; currency: string }) {
   const myNet = nets?.find((n) => n.participantId === ME_ID)?.netCents;
 
   return (
-    <Link className="row" to={`/trip/${trip.id}`}>
+    <Link className="row" to={`/group/${trip.id}`}>
       <span className="avatar">🧳</span>
       <span className="grow">
         <span className="title">{trip.name}</span>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { Header } from "../components/Header";
 import { Modal } from "../components/Modal";
 import { ReceiptCapture, type CapturedReceipt } from "../components/ReceiptCapture";
@@ -16,14 +16,17 @@ import {
   addTripSettlement,
   deleteTrip,
   deleteTripExpense,
+  deleteTripSettlement,
   participantLabel,
   removeTripParticipant,
   setTripStatus,
   updateTrip,
+  updateTripExpense,
   useParticipantOptions,
   useTrip,
   useTripExpenses,
   useTripParticipantNets,
+  useTripSettlements,
   useTripSuggestedSettlements,
   type ParticipantOption,
 } from "../features/trips/api";
@@ -55,9 +58,10 @@ export function TripDetailPage() {
   const suggested = useTripSuggestedSettlements(tripId);
   const options = useParticipantOptions();
   const settings = useSettings();
-  const currency = settings?.defaultCurrency ?? trip?.currency ?? "USD";
+  const currency = trip?.currency ?? settings?.defaultCurrency ?? "USD";
   const [editing, setEditing] = useState(false);
   const [addingExpense, setAddingExpense] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<TripExpense | null>(null);
   const [recording, setRecording] = useState(false);
 
   if (tripId === undefined) return null;
@@ -91,10 +95,10 @@ export function TripDetailPage() {
               </div>
               <div className="sub">
                 {myNet === 0
-                  ? "You're settled up on this trip"
+                  ? "You're settled up in this group"
                   : myNet > 0
-                    ? "owed to you, on this trip"
-                    : "you owe, on this trip"}
+                    ? "owed to you, in this group"
+                    : "you owe, in this group"}
               </div>
             </>
           ) : (
@@ -144,7 +148,13 @@ export function TripDetailPage() {
         {expenses && expenses.length > 0 ? (
           <div className="list">
             {expenses.map((e) => (
-              <ExpenseRow key={e.id} expense={e} currency={currency} options={options} />
+              <ExpenseRow
+                key={e.id}
+                expense={e}
+                currency={currency}
+                options={options}
+                onEdit={() => setEditingExpense(e)}
+              />
             ))}
           </div>
         ) : (
@@ -153,6 +163,8 @@ export function TripDetailPage() {
           </p>
         )}
 
+        <SettlementHistory tripId={tripId} currency={currency} options={options} />
+
         <button className="btn primary block" onClick={() => setAddingExpense(true)}>
           + Add expense
         </button>
@@ -160,7 +172,7 @@ export function TripDetailPage() {
           Record a settlement
         </button>
         <button className="btn block" onClick={toggleStatus}>
-          {trip.status === "active" ? "Mark trip settled" : "Reopen trip"}
+          {trip.status === "active" ? "Mark group settled" : "Reopen group"}
         </button>
       </main>
 
@@ -171,6 +183,16 @@ export function TripDetailPage() {
           currency={currency}
           options={options}
           onClose={() => setAddingExpense(false)}
+        />
+      )}
+      {editingExpense && (
+        <AddExpenseModal
+          tripId={tripId}
+          participantIds={trip.participantIds}
+          currency={currency}
+          options={options}
+          expense={editingExpense}
+          onClose={() => setEditingExpense(null)}
         />
       )}
       {recording && (
@@ -206,16 +228,32 @@ function ParticipantRow({
   options: ParticipantOption[] | undefined;
 }) {
   const label = participantLabel(participantId, options);
+  const amount = (
+    <span className={`amount ${netCents === 0 ? "" : netCents > 0 ? "pos" : "neg"}`}>
+      {netCents === 0 ? "Settled" : formatMoney(Math.abs(netCents), currency)}
+    </span>
+  );
+
+  if (participantId === ME_ID) {
+    return (
+      <div className="row" style={{ cursor: "default" }}>
+        <span className="avatar">{label[0]?.toUpperCase() ?? "?"}</span>
+        <span className="grow">
+          <span className="title">{label}</span>
+        </span>
+        {amount}
+      </div>
+    );
+  }
+
   return (
-    <div className="row" style={{ cursor: "default" }}>
+    <Link className="row" to={`/person/${participantId}`}>
       <span className="avatar">{label[0]?.toUpperCase() ?? "?"}</span>
       <span className="grow">
         <span className="title">{label}</span>
       </span>
-      <span className={`amount ${netCents === 0 ? "" : netCents > 0 ? "pos" : "neg"}`}>
-        {netCents === 0 ? "Settled" : formatMoney(Math.abs(netCents), currency)}
-      </span>
-    </div>
+      {amount}
+    </Link>
   );
 }
 
@@ -230,16 +268,28 @@ function SuggestedSettlementRow({
   options: ParticipantOption[] | undefined;
   currency: string;
 }) {
+  const [amount, setAmount] = useState(() => (settlement.amountCents / 100).toFixed(2));
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   async function record() {
+    const cents = parseMoneyToCents(amount);
+    if (!cents || cents <= 0) {
+      setError("Enter an amount greater than zero.");
+      return;
+    }
+    if (cents > settlement.amountCents) {
+      setError(`Can't exceed the suggested ${formatMoney(settlement.amountCents, currency)}.`);
+      return;
+    }
+    setError("");
     setBusy(true);
     try {
       await addTripSettlement(
         tripId,
         settlement.fromParticipantId,
         settlement.toParticipantId,
-        settlement.amountCents,
+        cents,
       );
     } finally {
       setBusy(false);
@@ -247,17 +297,31 @@ function SuggestedSettlementRow({
   }
 
   return (
-    <div className="row" style={{ cursor: "default" }}>
+    <div className="row" style={{ cursor: "default", flexWrap: "wrap" }}>
       <span className="grow">
         <span className="title">
           {participantLabel(settlement.fromParticipantId, options)} →{" "}
           {participantLabel(settlement.toParticipantId, options)}
         </span>
+        <br />
+        <span className="meta">
+          suggested {formatMoney(settlement.amountCents, currency)}
+        </span>
       </span>
-      <span className="amount">{formatMoney(settlement.amountCents, currency)}</span>
+      <input
+        className="num"
+        inputMode="decimal"
+        value={amount}
+        onChange={(e) => setAmount(e.target.value)}
+        style={{ flex: "0 0 80px" }}
+        aria-label="Amount to record"
+      />
       <button className="btn ghost" onClick={record} disabled={busy}>
         {busy ? "…" : "Record"}
       </button>
+      {error && (
+        <p style={{ color: "var(--negative)", width: "100%", margin: "4px 0 0" }}>{error}</p>
+      )}
     </div>
   );
 }
@@ -266,10 +330,12 @@ function ExpenseRow({
   expense,
   currency,
   options,
+  onEdit,
 }: {
   expense: TripExpense;
   currency: string;
   options: ParticipantOption[] | undefined;
+  onEdit: () => void;
 }) {
   const receipt = useReceiptForTripExpense(expense.id);
   const [url, setUrl] = useState<string>();
@@ -324,6 +390,9 @@ function ExpenseRow({
             {showItems ? "▴" : "▾"}
           </button>
         )}
+        <button className="btn ghost" aria-label="Edit expense" onClick={onEdit}>
+          ✎
+        </button>
         <button
           className="btn ghost danger"
           aria-label="Delete expense"
@@ -377,6 +446,54 @@ function ExpenseRow({
   );
 }
 
+function SettlementHistory({
+  tripId,
+  currency,
+  options,
+}: {
+  tripId: number;
+  currency: string;
+  options: ParticipantOption[] | undefined;
+}) {
+  const settlements = useTripSettlements(tripId);
+  if (!settlements || settlements.length === 0) return null;
+
+  return (
+    <>
+      <div className="section-title">Settlement history</div>
+      <div className="list">
+        {settlements.map((s) => (
+          <div className="row" key={s.id} style={{ cursor: "default" }}>
+            <span className="grow">
+              <span className="title">
+                {participantLabel(s.fromParticipantId, options)} →{" "}
+                {participantLabel(s.toParticipantId, options)}
+              </span>
+              <br />
+              <span className="meta">
+                {formatDate(s.date)}
+                {s.note ? ` · ${s.note}` : ""}
+              </span>
+            </span>
+            <span className="amount">{formatMoney(s.amountCents, currency)}</span>
+            <button
+              className="btn ghost danger"
+              aria-label="Delete settlement"
+              onClick={() =>
+                s.id &&
+                confirm("Delete this settlement? The debt it paid off will reopen.") &&
+                deleteTripSettlement(s.id)
+              }
+            >
+              ✕
+            </button>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
 interface ItemDraft {
   description: string;
   amount: string;
@@ -388,26 +505,50 @@ function AddExpenseModal({
   participantIds,
   currency,
   options,
+  expense,
   onClose,
 }: {
   tripId: number;
   participantIds: number[];
   currency: string;
   options: ParticipantOption[] | undefined;
+  expense?: TripExpense;
   onClose: () => void;
 }) {
-  const [description, setDescription] = useState("");
-  const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(toDateInputValue(Date.now()));
-  const [paidBy, setPaidBy] = useState<number>(
-    participantIds.includes(ME_ID) ? ME_ID : participantIds[0],
+  const isEdit = !!expense;
+  const [description, setDescription] = useState(expense?.description ?? "");
+  const [amount, setAmount] = useState(
+    expense && expense.splitMode !== "itemized" ? (expense.totalCents / 100).toFixed(2) : "",
   );
-  const [splitAmong, setSplitAmong] = useState<number[]>(participantIds);
-  const [splitMode, setSplitMode] = useState<SplitMode>("equal");
-  const [customAmounts, setCustomAmounts] = useState<Record<number, string>>({});
-  const [items, setItems] = useState<ItemDraft[]>([]);
-  const [taxAmount, setTaxAmount] = useState("");
-  const [tipAmount, setTipAmount] = useState("");
+  const [date, setDate] = useState(toDateInputValue(expense?.date ?? Date.now()));
+  const [paidBy, setPaidBy] = useState<number>(
+    expense?.paidByParticipantId ?? (participantIds.includes(ME_ID) ? ME_ID : participantIds[0]),
+  );
+  const [splitAmong, setSplitAmong] = useState<number[]>(
+    expense && expense.splitMode !== "itemized"
+      ? expense.splits.map((s) => s.participantId)
+      : participantIds,
+  );
+  const [splitMode, setSplitMode] = useState<SplitMode>(expense?.splitMode ?? "equal");
+  const [customAmounts, setCustomAmounts] = useState<Record<number, string>>(() => {
+    if (!expense || expense.splitMode !== "custom") return {};
+    const next: Record<number, string> = {};
+    for (const s of expense.splits) next[s.participantId] = (s.amountCents / 100).toFixed(2);
+    return next;
+  });
+  const [items, setItems] = useState<ItemDraft[]>(
+    expense?.items?.map((i) => ({
+      description: i.description,
+      amount: (i.amountCents / 100).toFixed(2),
+      participantIds: i.participantIds,
+    })) ?? [],
+  );
+  const [taxAmount, setTaxAmount] = useState(
+    expense?.taxCents ? (expense.taxCents / 100).toFixed(2) : "",
+  );
+  const [tipAmount, setTipAmount] = useState(
+    expense?.tipCents ? (expense.tipCents / 100).toFixed(2) : "",
+  );
   const [receipt, setReceipt] = useState<CapturedReceipt | null>(null);
   const [error, setError] = useState("");
 
@@ -556,7 +697,7 @@ function AddExpenseModal({
       }
     }
 
-    const expenseId = await addTripExpense({
+    const input = {
       tripId,
       description,
       totalCents: finalTotalCents,
@@ -567,7 +708,9 @@ function AddExpenseModal({
       items: finalItems,
       taxCents,
       tipCents,
-    });
+    };
+    const expenseId = isEdit ? expense!.id! : await addTripExpense(input);
+    if (isEdit) await updateTripExpense(expenseId, input);
     if (receipt) {
       await addReceipt({
         tripExpenseId: expenseId,
@@ -579,7 +722,7 @@ function AddExpenseModal({
   }
 
   return (
-    <Modal title="Add expense" onClose={onClose}>
+    <Modal title={isEdit ? "Edit expense" : "Add expense"} onClose={onClose}>
       <div className="field">
         <label htmlFor="exp-desc">What was it for?</label>
         <input
@@ -789,7 +932,7 @@ function AddExpenseModal({
       <ReceiptCapture onCapture={onReceipt} />
       {error && <p style={{ color: "var(--negative)" }}>{error}</p>}
       <button className="btn primary block" onClick={save} style={{ marginTop: 12 }}>
-        Save expense
+        {isEdit ? "Save changes" : "Save expense"}
       </button>
     </Modal>
   );
@@ -927,7 +1070,7 @@ function EditTripModal({
       if (
         net !== 0 &&
         !confirm(
-          `${participantLabel(id, options)} still has a balance on this trip. Remove them anyway?`,
+          `${participantLabel(id, options)} still has a balance in this group. Remove them anyway?`,
         )
       ) {
         return;
@@ -948,7 +1091,7 @@ function EditTripModal({
 
   async function save() {
     if (!name.trim()) {
-      setError("Give the trip a name.");
+      setError("Give the group a name.");
       return;
     }
     await updateTrip(trip.id!, { name: name.trim(), note: note.trim() || undefined });
@@ -961,12 +1104,12 @@ function EditTripModal({
     ) {
       await deleteTrip(trip.id!);
       onClose();
-      navigate("/trips");
+      navigate("/groups");
     }
   }
 
   return (
-    <Modal title="Edit trip" onClose={onClose}>
+    <Modal title="Edit group" onClose={onClose}>
       <div className="field">
         <label htmlFor="edit-trip-name">Name</label>
         <input
@@ -1018,7 +1161,7 @@ function EditTripModal({
         Save changes
       </button>
       <button className="btn danger block" onClick={remove} style={{ marginTop: 10 }}>
-        Delete trip
+        Delete group
       </button>
     </Modal>
   );

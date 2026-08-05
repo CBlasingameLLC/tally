@@ -5,6 +5,8 @@ import { PersonPage } from "./pages/PersonPage";
 import { DebtPage } from "./pages/DebtPage";
 import { TripsPage } from "./pages/TripsPage";
 import { TripDetailPage } from "./pages/TripDetailPage";
+import { StatsPage } from "./pages/StatsPage";
+import { CurrencyPage } from "./pages/CurrencyPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { Modal } from "./components/Modal";
 import { DISCLAIMER_TEXT } from "./components/Disclaimer";
@@ -56,8 +58,10 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/person/:id" element={<PersonPage />} />
         <Route path="/debt/:id" element={<DebtPage />} />
-        <Route path="/trips" element={<TripsPage />} />
-        <Route path="/trip/:id" element={<TripDetailPage />} />
+        <Route path="/groups" element={<TripsPage />} />
+        <Route path="/group/:id" element={<TripDetailPage />} />
+        <Route path="/stats" element={<StatsPage />} />
+        <Route path="/currency" element={<CurrencyPage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Routes>
 

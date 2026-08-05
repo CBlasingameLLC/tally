@@ -51,7 +51,7 @@ export function DebtPage() {
   const payments = usePaymentsForDebt(debtId);
   const paidTotal = usePaymentsTotal(debtId) ?? 0;
   const settings = useSettings();
-  const currency = settings?.defaultCurrency ?? debt?.currency ?? "USD";
+  const currency = debt?.currency ?? settings?.defaultCurrency ?? "USD";
   const navigate = useNavigate();
   const [addingPayment, setAddingPayment] = useState(false);
   const [showPlan, setShowPlan] = useState(false);

@@ -18,7 +18,7 @@
 
   --radius: 14px;
   --radius-sm: 10px;
-  --gap: 16px;
+  --gap: 12px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
@@ -141,11 +141,11 @@ button {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 16px;
+  padding: 14px;
 }
 .summary-card {
   text-align: center;
-  padding: 24px 16px;
+  padding: 20px 16px;
 }
 .summary-card .net {
   font-size: 2.4rem;
@@ -186,6 +186,12 @@ button {
   font-variant-numeric: tabular-nums;
   margin-top: 4px;
 }
+.value.pos {
+  color: var(--positive);
+}
+.value.neg {
+  color: var(--negative);
+}
 
 /* ---------- Lists ---------- */
 .list {
@@ -200,7 +206,7 @@ button {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 14px 16px;
+  padding: 12px 14px;
   width: 100%;
   text-align: left;
   cursor: pointer;
