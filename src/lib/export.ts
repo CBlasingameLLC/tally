@@ -1,12 +1,13 @@
 // Backup + restore. Because all data is on-device, export/import IS the backup
-// mechanism — this is how a user survives a phone swap. Receipts (image blobs)
-// are omitted from the JSON backup for now; the core ledger round-trips fully.
+// mechanism — this is how a user survives a phone swap. Everything round-trips,
+// including receipt photos (as base64, since JSON can't hold binary).
 
 import { db } from "../db/db";
 import type {
   Debt,
   Payment,
   Person,
+  Receipt,
   Reminder,
   Settings,
   Trip,
@@ -14,9 +15,17 @@ import type {
   TripSettlement,
 } from "../db/models";
 
+/** A receipt with its photo encoded for JSON. */
+export type BackupReceipt = Omit<Receipt, "imageBlob"> & {
+  imageType: string;
+  imageBase64: string;
+};
+
+const BACKUP_VERSION = 3;
+
 export interface TallyBackup {
   format: "tally-backup";
-  version: 2;
+  version: number;
   exportedAt: number;
   people: Person[];
   debts: Debt[];
@@ -26,10 +35,27 @@ export interface TallyBackup {
   trips: Trip[];
   tripExpenses: TripExpense[];
   tripSettlements: TripSettlement[];
+  /** Absent in backups made before version 3. */
+  receipts?: BackupReceipt[];
+}
+
+async function encodeReceipt({ imageBlob, ...rest }: Receipt): Promise<BackupReceipt> {
+  const bytes = new Uint8Array(await imageBlob.arrayBuffer());
+  let binary = "";
+  // Chunked: spreading a whole photo into one call overflows the stack.
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return { ...rest, imageType: imageBlob.type, imageBase64: btoa(binary) };
+}
+
+function decodeReceipt({ imageType, imageBase64, ...rest }: BackupReceipt): Receipt {
+  const bytes = Uint8Array.from(atob(imageBase64), (c) => c.charCodeAt(0));
+  return { ...rest, imageBlob: new Blob([bytes], { type: imageType }) };
 }
 
 export async function buildBackup(): Promise<TallyBackup> {
-  const [people, debts, payments, reminders, settings, trips, tripExpenses, tripSettlements] =
+  const [people, debts, payments, reminders, settings, trips, tripExpenses, tripSettlements, receipts] =
     await Promise.all([
       db.people.toArray(),
       db.debts.toArray(),
@@ -39,10 +65,11 @@ export async function buildBackup(): Promise<TallyBackup> {
       db.trips.toArray(),
       db.tripExpenses.toArray(),
       db.tripSettlements.toArray(),
+      db.receipts.toArray(),
     ]);
   return {
     format: "tally-backup",
-    version: 2,
+    version: BACKUP_VERSION,
     exportedAt: Date.now(),
     people,
     debts,
@@ -52,6 +79,7 @@ export async function buildBackup(): Promise<TallyBackup> {
     trips,
     tripExpenses,
     tripSettlements,
+    receipts: await Promise.all(receipts.map(encodeReceipt)),
   };
 }
 
@@ -88,6 +116,12 @@ export async function restoreBackup(json: string): Promise<void> {
   if (!isBackup(parsed)) {
     throw new Error("This file isn't a Tally backup.");
   }
+  if (parsed.version > BACKUP_VERSION) {
+    throw new Error("This backup is from a newer version of Tally. Update the app first.");
+  }
+  // Decoded before the transaction opens so a damaged photo can't leave the
+  // database half replaced.
+  const receipts = (parsed.receipts ?? []).map(decodeReceipt);
   await db.transaction(
     "rw",
     [
@@ -99,6 +133,7 @@ export async function restoreBackup(json: string): Promise<void> {
       db.trips,
       db.tripExpenses,
       db.tripSettlements,
+      db.receipts,
     ],
     async () => {
       await Promise.all([
@@ -110,16 +145,23 @@ export async function restoreBackup(json: string): Promise<void> {
         db.trips.clear(),
         db.tripExpenses.clear(),
         db.tripSettlements.clear(),
+        // Always cleared, even for a backup with no photos: the old ones would
+        // otherwise attach themselves to whichever restored debt reuses their id.
+        db.receipts.clear(),
       ]);
       await db.people.bulkAdd(parsed.people ?? []);
       await db.debts.bulkAdd(parsed.debts ?? []);
       await db.payments.bulkAdd(parsed.payments ?? []);
-      await db.reminders.bulkAdd(parsed.reminders ?? []);
+      await db.reminders.bulkAdd(
+        // Notification ids belong to the device the backup was made on.
+        (parsed.reminders ?? []).map((r) => ({ ...r, notificationId: undefined })),
+      );
       await db.settings.bulkAdd(parsed.settings ?? []);
       // Older (v1) backups predate trips — fall back to empty.
       await db.trips.bulkAdd(parsed.trips ?? []);
       await db.tripExpenses.bulkAdd(parsed.tripExpenses ?? []);
       await db.tripSettlements.bulkAdd(parsed.tripSettlements ?? []);
+      await db.receipts.bulkAdd(receipts);
     },
   );
 }

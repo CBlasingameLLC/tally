@@ -38,7 +38,7 @@ import {
   toDateInputValue,
 } from "../lib/format";
 import { equalSplit, splitItemizedReceipt } from "../lib/tripSplit";
-import type { ParticipantNet, SuggestedSettlement } from "../lib/tripSplit";
+import type { SuggestedSettlement } from "../lib/tripSplit";
 import type { ExtractedReceipt } from "../lib/ocr";
 import {
   ME_ID,
@@ -131,9 +131,11 @@ export function TripDetailPage() {
           <>
             <div className="section-title">Settle up</div>
             <div className="list">
-              {suggested.map((s, i) => (
+              {suggested.map((s) => (
                 <SuggestedSettlementRow
-                  key={i}
+                  // Keyed by amount too, so the input resets to what's left
+                  // after a partial settlement.
+                  key={`${s.fromParticipantId}-${s.toParticipantId}-${s.amountCents}`}
                   tripId={tripId}
                   settlement={s}
                   options={options}
@@ -207,7 +209,6 @@ export function TripDetailPage() {
       {editing && (
         <EditTripModal
           trip={trip}
-          nets={nets}
           options={options}
           onClose={() => setEditing(false)}
         />
@@ -353,7 +354,8 @@ function ExpenseRow({
 
   const payer = participantLabel(expense.paidByParticipantId, options);
   const hasItems = !!expense.items?.length;
-  const taxTip = (expense.taxCents ?? 0) + (expense.tipCents ?? 0);
+  const taxTip =
+    (expense.taxCents ?? 0) + (expense.tipCents ?? 0) - (expense.discountCents ?? 0);
 
   return (
     <div>
@@ -423,7 +425,7 @@ function ExpenseRow({
               </span>
             </div>
           ))}
-          {taxTip > 0 && (
+          {taxTip !== 0 && (
             <div
               style={{
                 display: "flex",
@@ -434,7 +436,9 @@ function ExpenseRow({
                 fontSize: "0.85rem",
               }}
             >
-              <span className="muted">Tax + tip</span>
+              <span className="muted">
+                {expense.discountCents ? "Tax + tip − discount" : "Tax + tip"}
+              </span>
               <span style={{ fontVariantNumeric: "tabular-nums" }}>
                 {formatMoney(taxTip, currency)}
               </span>
@@ -549,6 +553,9 @@ function AddExpenseModal({
   const [tipAmount, setTipAmount] = useState(
     expense?.tipCents ? (expense.tipCents / 100).toFixed(2) : "",
   );
+  const [discountAmount, setDiscountAmount] = useState(
+    expense?.discountCents ? (expense.discountCents / 100).toFixed(2) : "",
+  );
   const [receipt, setReceipt] = useState<CapturedReceipt | null>(null);
   const [error, setError] = useState("");
 
@@ -557,7 +564,8 @@ function AddExpenseModal({
   const itemizedTotalCents =
     items.reduce((s, it) => s + (parseMoneyToCents(it.amount) ?? 0), 0) +
     (parseMoneyToCents(taxAmount) ?? 0) +
-    (parseMoneyToCents(tipAmount) ?? 0);
+    (parseMoneyToCents(tipAmount) ?? 0) -
+    (parseMoneyToCents(discountAmount) ?? 0);
 
   function toggleSplit(id: number) {
     setSplitAmong((prev) =>
@@ -592,6 +600,9 @@ function AddExpenseModal({
     );
     setTipAmount((prev) =>
       !prev && extracted.tipCents ? (extracted.tipCents / 100).toFixed(2) : prev,
+    );
+    setDiscountAmount((prev) =>
+      !prev && extracted.discountCents ? (extracted.discountCents / 100).toFixed(2) : prev,
     );
   }
 
@@ -646,6 +657,7 @@ function AddExpenseModal({
     let finalItems: TripExpenseItem[] | undefined;
     let taxCents: number | undefined;
     let tipCents: number | undefined;
+    let discountCents: number | undefined;
 
     if (splitMode === "itemized") {
       if (items.length === 0) {
@@ -667,8 +679,13 @@ function AddExpenseModal({
       }
       taxCents = parseMoneyToCents(taxAmount) ?? 0;
       tipCents = parseMoneyToCents(tipAmount) ?? 0;
+      discountCents = parseMoneyToCents(discountAmount) ?? 0;
+      if (itemizedTotalCents <= 0) {
+        setError("The discount can't be more than the bill.");
+        return;
+      }
       finalItems = parsedItems;
-      splits = splitItemizedReceipt(parsedItems, taxCents, tipCents);
+      splits = splitItemizedReceipt(parsedItems, taxCents, tipCents, discountCents);
       finalTotalCents = itemizedTotalCents;
     } else {
       if (!totalCents || totalCents <= 0) {
@@ -708,6 +725,7 @@ function AddExpenseModal({
       items: finalItems,
       taxCents,
       tipCents,
+      discountCents,
     };
     const expenseId = isEdit ? expense!.id! : await addTripExpense(input);
     if (isEdit) await updateTripExpense(expenseId, input);
@@ -914,6 +932,17 @@ function AddExpenseModal({
                 placeholder="0.00"
               />
             </div>
+            <div className="field">
+              <label htmlFor="exp-discount">Discount</label>
+              <input
+                id="exp-discount"
+                className="num"
+                inputMode="decimal"
+                value={discountAmount}
+                onChange={(e) => setDiscountAmount(e.target.value)}
+                placeholder="0.00"
+              />
+            </div>
           </div>
           <p className="muted" style={{ marginTop: -6 }}>
             Total: {formatMoney(itemizedTotalCents, currency)}
@@ -1045,12 +1074,10 @@ function RecordSettlementModal({
 
 function EditTripModal({
   trip,
-  nets,
   options,
   onClose,
 }: {
   trip: Trip;
-  nets: ParticipantNet[] | undefined;
   options: ParticipantOption[] | undefined;
   onClose: () => void;
 }) {
@@ -1060,24 +1087,18 @@ function EditTripModal({
   const [newPersonName, setNewPersonName] = useState("");
   const [error, setError] = useState("");
 
-  function netFor(id: number): number {
-    return nets?.find((n) => n.participantId === id)?.netCents ?? 0;
-  }
-
   async function toggleParticipant(id: number) {
-    if (trip.participantIds.includes(id)) {
-      const net = netFor(id);
-      if (
-        net !== 0 &&
-        !confirm(
-          `${participantLabel(id, options)} still has a balance in this group. Remove them anyway?`,
-        )
-      ) {
-        return;
-      }
-      await removeTripParticipant(trip.id!, id);
-    } else {
+    setError("");
+    if (!trip.participantIds.includes(id)) {
       await addTripParticipant(trip.id!, id);
+      return;
+    }
+    try {
+      await removeTripParticipant(trip.id!, id);
+    } catch (err) {
+      setError(
+        `${participantLabel(id, options)} can't be removed yet. ${err instanceof Error ? err.message : ""}`,
+      );
     }
   }
 

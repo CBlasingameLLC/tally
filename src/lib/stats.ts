@@ -2,33 +2,9 @@
 // function here is a deterministic function of its inputs, mirroring the
 // convention in finance.ts and tripSplit.ts.
 
-import { accruedInterestCents, debtBalanceCents } from "./finance";
+import { debtOutstandingCents, paymentsTotalCents, type PaymentLike } from "./debtMath";
 import { startOfDay } from "./reminders";
 import type { Debt } from "../db/models";
-
-/**
- * Outstanding balance of `debt` as of `asOf`, including accrued interest.
- * Mirrors features/balances.ts#debtOutstandingCents (kept as a small local
- * copy, built from the same finance.ts primitives, so this lib module never
- * has to import "upward" from the features layer).
- */
-function outstandingCentsAt(
-  debt: Debt,
-  paymentsTotalCents: number,
-  asOf: number,
-): number {
-  const accrued = accruedInterestCents(
-    debt.principalCents,
-    {
-      type: debt.interestType,
-      annualRate: debt.interestRate,
-      compoundPeriodsPerYear: debt.compoundPeriodsPerYear,
-    },
-    debt.openedAt,
-    asOf,
-  );
-  return debtBalanceCents(debt.principalCents, accrued, paymentsTotalCents);
-}
 
 export interface LifetimeTotals {
   lentCents: number;
@@ -40,11 +16,12 @@ export interface LifetimeTotals {
 /**
  * Lifetime activity totals across every debt regardless of current status —
  * these are activity totals, not a current balance (that's balances.ts).
- * `paymentsTotalByDebtId` supplies each debt's summed payments.
+ * `paymentsByDebtId` supplies each debt's payments (dates matter — they change
+ * how much interest a forgiven debt had accrued).
  */
 export function lifetimeTotals(
   debts: Debt[],
-  paymentsTotalByDebtId: Map<number, number>,
+  paymentsByDebtId: Map<number, PaymentLike[]>,
 ): LifetimeTotals {
   let lentCents = 0;
   let borrowedCents = 0;
@@ -52,12 +29,12 @@ export function lifetimeTotals(
   let forgivenCents = 0;
 
   for (const debt of debts) {
-    const paid = paymentsTotalByDebtId.get(debt.id!) ?? 0;
+    const payments = paymentsByDebtId.get(debt.id!) ?? [];
     if (debt.direction === "owedToMe") lentCents += debt.principalCents;
     else borrowedCents += debt.principalCents;
-    repaidCents += paid;
+    repaidCents += paymentsTotalCents(payments);
     if (debt.status === "forgiven") {
-      forgivenCents += outstandingCentsAt(debt, paid, debt.forgivenAt ?? debt.openedAt);
+      forgivenCents += debtOutstandingCents(debt, payments, debt.forgivenAt ?? debt.openedAt);
     }
   }
 
@@ -71,7 +48,7 @@ export interface BalancePoint {
 
 export interface DebtWithPayments {
   debt: Debt;
-  payments: { date: number; amountCents: number }[];
+  payments: PaymentLike[];
 }
 
 /**

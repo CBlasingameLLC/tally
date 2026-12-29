@@ -18,6 +18,7 @@ import {
 } from "./features/settings";
 import { dueReminders } from "./features/reminders/api";
 import {
+  requestPersistentStorage,
   showWebNotification,
   webNotificationPermission,
 } from "./lib/platform";
@@ -28,6 +29,7 @@ export default function App() {
   // Seed the settings row once (a write — must live outside the live query).
   useEffect(() => {
     ensureSettings();
+    requestPersistentStorage();
   }, []);
 
   useEffect(() => {

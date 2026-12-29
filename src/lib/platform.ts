@@ -72,3 +72,16 @@ export function supportsWebCameraCapture(): boolean {
     typeof navigator.mediaDevices.getUserMedia === "function"
   );
 }
+
+/** Ask the browser not to evict our storage under pressure. Everything the app
+ *  knows lives in IndexedDB, so losing it means losing the ledger. Granted
+ *  silently (or not) by most browsers; safe to call on every launch. */
+export async function requestPersistentStorage(): Promise<void> {
+  try {
+    if (!(await navigator.storage?.persisted?.())) {
+      await navigator.storage?.persist?.();
+    }
+  } catch {
+    // Unsupported — backups still cover the user.
+  }
+}

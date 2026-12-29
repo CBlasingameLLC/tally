@@ -48,6 +48,41 @@ export class TallyDB extends Dexie {
       tripExpenses: "++id, tripId, date",
       tripSettlements: "++id, tripId, date",
     });
+    // v3 keeps the same stores and repairs data left behind by older versions:
+    // settled debts get a freeze date (they used to keep accruing interest),
+    // and receipt photos whose debt or expense is gone are removed.
+    this.version(3)
+      .stores({})
+      .upgrade(async (tx) => {
+        const payments = await tx.table<Payment>("payments").toArray();
+        const lastPaid = new Map<number, number>();
+        for (const p of payments) {
+          lastPaid.set(p.debtId, Math.max(lastPaid.get(p.debtId) ?? 0, p.date));
+        }
+        await tx
+          .table<Debt>("debts")
+          .where("status")
+          .equals("settled")
+          .modify((debt) => {
+            debt.settledAt ??= Math.max(
+              lastPaid.get(debt.id!) ?? Date.now(),
+              debt.openedAt,
+            );
+          });
+
+        const debtIds = new Set(await tx.table("debts").toCollection().primaryKeys());
+        const expenseIds = new Set(
+          await tx.table("tripExpenses").toCollection().primaryKeys(),
+        );
+        await tx
+          .table<Receipt>("receipts")
+          .filter(
+            (r) =>
+              (r.debtId !== undefined && !debtIds.has(r.debtId)) ||
+              (r.tripExpenseId !== undefined && !expenseIds.has(r.tripExpenseId)),
+          )
+          .delete();
+      });
   }
 }
 

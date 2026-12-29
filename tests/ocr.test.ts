@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseReceiptText } from "../src/lib/ocr";
+import { linesFromBoxes, parseReceiptText } from "../src/lib/ocr";
 
 const RECEIPT = `WHOLE FOODS MARKET
 123 Main St
@@ -78,5 +78,69 @@ Total             57.18`;
   it("returns no items when nothing item-like is present", () => {
     const r = parseReceiptText("Store\nTOTAL 8.11\nCASH 20.00\nCHANGE 11.89");
     expect(r.items).toBeUndefined();
+  });
+});
+
+describe("parseReceiptText on messier receipts", () => {
+  it("doesn't mistake printed tip suggestions for a tip", () => {
+    const base = "Diner\nBurger 12.99\nTotal 12.99\n";
+    expect(parseReceiptText(`${base}Suggested Tip 18% 2.34`).tipCents).toBeUndefined();
+    expect(
+      parseReceiptText(`${base}18% Tip 2.34\n20% Tip 2.60\n22% Tip 2.86`).tipCents,
+    ).toBeUndefined();
+    expect(parseReceiptText(`${base}Gratuity 18% 2.34`).tipCents).toBe(234);
+  });
+
+  it("reads negative and coupon lines as a discount, not an item", () => {
+    for (const line of ["Coupon -3.00", "Comp -$3.00", "Loyalty (3.00)", "Loyalty 3.00-", "Coupon 3.00"]) {
+      const r = parseReceiptText(`Shop\nBurger 12.99\n${line}\nSubtotal 12.99\nTotal 9.99`);
+      expect(r.discountCents, line).toBe(300);
+      expect(r.items, line).toEqual([{ description: "Burger", amountCents: 1299 }]);
+      expect(r.amountCents, line).toBe(999);
+    }
+  });
+
+  it("treats a spaced dash as punctuation", () => {
+    expect(parseReceiptText("Shop\nQueso - 7.25\nTotal 7.25").items).toEqual([
+      { description: "Queso", amountCents: 725 },
+    ]);
+  });
+
+  it("ignores cash handed over when finding the total", () => {
+    const r = parseReceiptText("Shop\nBurger 12.99\nTotal 12.99\nTotal Tendered 20.00\nChange 7.01");
+    expect(r.amountCents).toBe(1299);
+    expect(r.items).toHaveLength(1);
+  });
+
+  it("uses the line total when a unit price is printed too", () => {
+    expect(parseReceiptText("Shop\n2 Tacos @ 4.75 9.50\nTotal 9.50").items).toEqual([
+      { description: "2 Tacos", amountCents: 950 },
+    ]);
+  });
+
+  it("adds separate state and city tax lines together", () => {
+    expect(
+      parseReceiptText("Shop\nBurger 10.00\nState Tax 0.63\nCity Tax 0.20\nTotal 10.83").taxCents,
+    ).toBe(83);
+  });
+});
+
+describe("linesFromBoxes", () => {
+  it("rejoins names and prices read as separate columns", () => {
+    // Slightly uneven baselines, listed the way engines often return them:
+    // every name first, then every price.
+    const left = ["Burger", "2 Tacos", "Queso", "Total"];
+    const right = ["12.99", "9.50", "7.25", "29.74"];
+    const boxes = [
+      ...left.map((text, i) => ({ text, x: 0.1, y: i * 0.05, width: 0.3, height: 0.03 })),
+      ...right.map((text, i) => ({ text, x: 0.8, y: i * 0.05 + 0.006, width: 0.1, height: 0.03 })),
+    ];
+    expect(linesFromBoxes(boxes)).toEqual([
+      "Burger 12.99",
+      "2 Tacos 9.50",
+      "Queso 7.25",
+      "Total 29.74",
+    ]);
+    expect(parseReceiptText(linesFromBoxes(boxes).join("\n")).items).toHaveLength(3);
   });
 });

@@ -15,7 +15,6 @@ import {
   deletePayment,
   usePaymentsForDebt,
 } from "../features/payments/api";
-import { debtOutstandingCents, usePaymentsTotal } from "../features/balances";
 import { useReceiptForDebt, receiptObjectUrl } from "../features/receipts/api";
 import {
   addReminder,
@@ -24,10 +23,13 @@ import {
   useRemindersForDebt,
 } from "../features/reminders/api";
 import { useSettings } from "../features/settings";
+import { CURRENCIES } from "./SettingsPage";
 import {
-  accruedInterestCents,
-  amortizationSchedule,
-} from "../lib/finance";
+  debtInterestCents,
+  debtOutstandingCents,
+  paymentsTotalCents,
+} from "../lib/debtMath";
+import { amortizationSchedule } from "../lib/finance";
 import {
   describeDue,
   normalizeRecurrence,
@@ -40,6 +42,7 @@ import {
   formatDate,
   formatPercent,
   parseMoneyToCents,
+  parseRatePercent,
   toDateInputValue,
   fromDateInputValue,
 } from "../lib/format";
@@ -49,7 +52,6 @@ export function DebtPage() {
   const debtId = id ? Number(id) : undefined;
   const debt = useDebt(debtId);
   const payments = usePaymentsForDebt(debtId);
-  const paidTotal = usePaymentsTotal(debtId) ?? 0;
   const settings = useSettings();
   const currency = debt?.currency ?? settings?.defaultCurrency ?? "USD";
   const navigate = useNavigate();
@@ -57,29 +59,15 @@ export function DebtPage() {
   const [showPlan, setShowPlan] = useState(false);
   const [editing, setEditing] = useState(false);
 
-  // Forgiven debts freeze as of the moment they were forgiven — interest
-  // shouldn't keep accruing against "now" once the balance has been waived.
-  const asOf = debt?.forgivenAt ?? Date.now();
-
-  const accrued = useMemo(() => {
-    if (!debt) return 0;
-    return accruedInterestCents(
-      debt.principalCents,
-      {
-        type: debt.interestType,
-        annualRate: debt.interestRate,
-        compoundPeriodsPerYear: debt.compoundPeriodsPerYear,
-      },
-      debt.openedAt,
-      asOf,
-    );
-  }, [debt, asOf]);
-
   if (debtId === undefined) return null;
-  if (!debt) return null;
+  if (!debt || !payments) return null;
 
-  const outstanding = debtOutstandingCents(debt, paidTotal, asOf);
+  // Both freeze at the moment the debt was closed (see debtAsOf).
+  const accrued = debtInterestCents(debt, payments);
+  const outstanding = debtOutstandingCents(debt, payments);
+  const paidTotal = paymentsTotalCents(payments);
   const forgiven = debt.status === "forgiven";
+  const closed = debt.status !== "open";
   const dirLabel =
     debt.direction === "owedToMe" ? "They owe you" : "You owe them";
 
@@ -112,8 +100,12 @@ export function DebtPage() {
       <main className="app-main">
         <section className="card summary-card">
           <div
-            className={`net ${forgiven ? "" : debt.direction === "owedToMe" ? "pos" : "neg"}`}
-            style={forgiven ? { textDecoration: "line-through", opacity: 0.6 } : undefined}
+            className={`net ${closed ? "" : debt.direction === "owedToMe" ? "pos" : "neg"}`}
+            style={
+              closed && outstanding !== 0
+                ? { textDecoration: "line-through", opacity: 0.6 }
+                : undefined
+            }
           >
             {formatMoney(outstanding, currency)}
           </div>
@@ -122,7 +114,9 @@ export function DebtPage() {
           </div>
           {debt.status === "settled" && (
             <div style={{ marginTop: 8 }}>
-              <span className="pill">Settled</span>
+              <span className="pill">
+                Settled{debt.settledAt ? ` ${formatDate(debt.settledAt)}` : ""}
+              </span>
             </div>
           )}
           {forgiven && (
@@ -160,7 +154,7 @@ export function DebtPage() {
               {formatMoney(outstanding, currency)}
             </span>
           </div>
-          {debt.interestType !== "none" && !forgiven && (
+          {debt.interestType !== "none" && !closed && outstanding > 0 && (
             <div style={{ marginTop: 14 }}>
               <button className="btn block" onClick={() => setShowPlan(true)}>
                 Build a payment plan
@@ -174,7 +168,7 @@ export function DebtPage() {
         <RemindersCard debtId={debtId} />
 
         <div className="section-title">Payments</div>
-        {payments && payments.length > 0 ? (
+        {payments.length > 0 ? (
           <div className="list">
             {payments.map((p) => (
               <div className="row" key={p.id}>
@@ -202,12 +196,14 @@ export function DebtPage() {
           </p>
         )}
 
-        <button
-          className="btn primary block"
-          onClick={() => setAddingPayment(true)}
-        >
-          + Record a payment
-        </button>
+        {!closed && (
+          <button
+            className="btn primary block"
+            onClick={() => setAddingPayment(true)}
+          >
+            + Record a payment
+          </button>
+        )}
 
         {debt.direction === "owedToMe" && debt.status === "open" && outstanding > 0 && (
           <ForgiveAction debtId={debtId} />
@@ -231,7 +227,7 @@ export function DebtPage() {
       )}
       {showPlan && (
         <PaymentPlanModal
-          principalCents={outstanding > 0 ? outstanding : debt.principalCents}
+          principalCents={outstanding}
           annualRate={debt.interestRate ?? 0}
           currency={currency}
           onClose={() => setShowPlan(false)}
@@ -247,12 +243,14 @@ export function DebtPage() {
 function EditDebtModal({ debt, onClose }: { debt: Debt; onClose: () => void }) {
   const [direction, setDirection] = useState<DebtDirection>(debt.direction);
   const [amount, setAmount] = useState((debt.principalCents / 100).toFixed(2));
+  const [currency, setCurrency] = useState(debt.currency);
+  const [openedOn, setOpenedOn] = useState(toDateInputValue(debt.openedAt));
   const [description, setDescription] = useState(debt.description ?? "");
   const [interestType, setInterestType] = useState<InterestType>(
     debt.interestType,
   );
   const [ratePercent, setRatePercent] = useState(
-    debt.interestRate ? String(debt.interestRate * 100) : "",
+    debt.interestRate ? formatPercent(debt.interestRate).replace("%", "") : "",
   );
   const [periods, setPeriods] = useState(
     String(debt.compoundPeriodsPerYear ?? 12),
@@ -265,13 +263,31 @@ function EditDebtModal({ debt, onClose }: { debt: Debt; onClose: () => void }) {
       setError("Enter an amount greater than zero.");
       return;
     }
+    if (!openedOn || fromDateInputValue(openedOn) > Date.now()) {
+      setError("Pick the day it started — today or earlier.");
+      return;
+    }
+    let interestRate: number | undefined;
+    if (interestType !== "none") {
+      const parsed = parseRatePercent(ratePercent);
+      if ("error" in parsed) {
+        setError(parsed.error);
+        return;
+      }
+      interestRate = parsed.rate;
+    }
     await updateDebt(debt.id!, {
       direction,
       principalCents,
+      currency,
+      // Untouched dates keep their original time of day.
+      openedAt:
+        openedOn === toDateInputValue(debt.openedAt)
+          ? debt.openedAt
+          : fromDateInputValue(openedOn),
       description: description.trim() || undefined,
       interestType,
-      interestRate:
-        interestType === "none" ? undefined : Number(ratePercent) / 100 || 0,
+      interestRate,
       compoundPeriodsPerYear:
         interestType === "compound" ? Number(periods) || 12 : undefined,
     });
@@ -299,14 +315,40 @@ function EditDebtModal({ debt, onClose }: { debt: Debt; onClose: () => void }) {
           </button>
         </div>
       </div>
+      <div className="field-row">
+        <div className="field">
+          <label htmlFor="edit-amount">Amount</label>
+          <input
+            id="edit-amount"
+            className="num"
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+        </div>
+        <div className="field" style={{ flex: "0 0 90px" }}>
+          <label htmlFor="edit-currency">Currency</label>
+          <select
+            id="edit-currency"
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value)}
+          >
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
       <div className="field">
-        <label htmlFor="edit-amount">Amount</label>
+        <label htmlFor="edit-opened">Started on</label>
         <input
-          id="edit-amount"
-          className="num"
-          inputMode="decimal"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          id="edit-opened"
+          type="date"
+          max={toDateInputValue(Date.now())}
+          value={openedOn}
+          onChange={(e) => setOpenedOn(e.target.value)}
         />
       </div>
       <div className="field">

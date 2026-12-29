@@ -7,11 +7,11 @@ import { BalanceChart } from "../components/BalanceChart";
 import { StatGrid } from "../components/StatGrid";
 import { deletePerson, updatePerson, usePerson } from "../features/people/api";
 import { addDebt, useDebtsForPerson } from "../features/debts/api";
+import { usePaymentsForDebt } from "../features/payments/api";
 import { addReceipt } from "../features/receipts/api";
+import { debtOutstandingCents } from "../lib/debtMath";
 import { ReceiptCapture, type CapturedReceipt } from "../components/ReceiptCapture";
 import {
-  debtOutstandingCents,
-  usePaymentsTotal,
   usePersonBalanceBreakdown,
   usePersonNetCents,
   type TripContribution,
@@ -25,13 +25,20 @@ import { usePersonStats } from "../features/stats";
 import { useSettings } from "../features/settings";
 import { CURRENCIES } from "./SettingsPage";
 import { estimateInBase } from "../lib/currency";
-import { formatMoney, formatDate, parseMoneyToCents } from "../lib/format";
+import {
+  formatDate,
+  formatMoney,
+  fromDateInputValue,
+  parseMoneyToCents,
+  parseRatePercent,
+  toDateInputValue,
+} from "../lib/format";
 import type { Debt, DebtDirection, InterestType, Person } from "../db/models";
 
 function DebtRow({ debt }: { debt: Debt }) {
-  const paid = usePaymentsTotal(debt.id) ?? 0;
+  const payments = usePaymentsForDebt(debt.id) ?? [];
   const forgiven = debt.status === "forgiven";
-  const outstanding = debtOutstandingCents(debt, paid, debt.forgivenAt ?? Date.now());
+  const outstanding = debtOutstandingCents(debt, payments);
   const settled = debt.status === "settled";
   return (
     <Link className="row" to={`/debt/${debt.id}`} style={forgiven ? { opacity: 0.6 } : undefined}>
@@ -191,7 +198,12 @@ export function PersonPage() {
         `Delete ${person.name} and all their debts? This can't be undone.`,
       )
     ) {
-      await deletePerson(personId!);
+      try {
+        await deletePerson(personId!);
+      } catch (err) {
+        alert(err instanceof Error ? err.message : `Couldn't delete ${person.name}.`);
+        return;
+      }
       navigate("/");
     }
   }
@@ -403,6 +415,7 @@ function AddDebtModal({
   const [direction, setDirection] = useState<DebtDirection>("owedToMe");
   const [amount, setAmount] = useState("");
   const [debtCurrency, setDebtCurrency] = useState(currency);
+  const [openedOn, setOpenedOn] = useState(toDateInputValue(Date.now()));
   const [description, setDescription] = useState("");
   const [interestType, setInterestType] = useState<InterestType>("none");
   const [ratePercent, setRatePercent] = useState("");
@@ -415,6 +428,8 @@ function AddDebtModal({
     const { amountCents, merchant } = captured.extracted;
     if (amountCents && !amount) setAmount((amountCents / 100).toFixed(2));
     if (merchant && !description) setDescription(merchant);
+    const { date } = captured.extracted;
+    if (date && date <= Date.now()) setOpenedOn(toDateInputValue(date));
   }
 
   async function save() {
@@ -423,14 +438,28 @@ function AddDebtModal({
       setError("Enter an amount greater than zero.");
       return;
     }
-    const rate =
-      interestType === "none" ? undefined : Number(ratePercent) / 100 || 0;
+    if (!openedOn || fromDateInputValue(openedOn) > Date.now()) {
+      setError("Pick the day it started — today or earlier.");
+      return;
+    }
+    let rate: number | undefined;
+    if (interestType !== "none") {
+      const parsed = parseRatePercent(ratePercent);
+      if ("error" in parsed) {
+        setError(parsed.error);
+        return;
+      }
+      rate = parsed.rate;
+    }
     const id = await addDebt({
       personId,
       direction,
       principalCents,
       currency: debtCurrency,
-      openedAt: Date.now(),
+      openedAt:
+        openedOn === toDateInputValue(Date.now())
+          ? Date.now()
+          : fromDateInputValue(openedOn),
       description: description.trim() || undefined,
       interestType,
       interestRate: rate,
@@ -504,6 +533,17 @@ function AddDebtModal({
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="e.g. Concert tickets"
+        />
+      </div>
+
+      <div className="field">
+        <label htmlFor="opened">Started on</label>
+        <input
+          id="opened"
+          type="date"
+          max={toDateInputValue(Date.now())}
+          value={openedOn}
+          onChange={(e) => setOpenedOn(e.target.value)}
         />
       </div>
 

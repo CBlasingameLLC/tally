@@ -52,9 +52,18 @@ export function describeDue(dueDate: number, now: number = Date.now()): string {
   return `Due in ${days} days`;
 }
 
-function addMonths(ms: number, months: number): number {
+/** Same local time of day, `days` calendar days later. Goes through the local
+ *  calendar rather than adding 24h blocks, which would land an hour off (and,
+ *  for a midnight due date, on the previous day) across a DST change. */
+function addDays(ms: number, days: number): number {
   const d = new Date(ms);
-  const day = d.getDate();
+  d.setDate(d.getDate() + days);
+  return d.getTime();
+}
+
+function addMonths(ms: number, months: number, anchorDay?: number): number {
+  const d = new Date(ms);
+  const day = anchorDay ?? d.getDate();
   const target = new Date(d.getFullYear(), d.getMonth() + months, 1);
   // Clamp to the last day of the target month (e.g. Jan 31 + 1mo -> Feb 28).
   const lastDay = new Date(
@@ -70,22 +79,45 @@ function addMonths(ms: number, months: number): number {
 /**
  * The next due date after `dueDate` for a recurring reminder, or null for a
  * one-off ("none"). Used when a reminder is marked done so a recurring one
- * rolls forward instead of vanishing.
+ * rolls forward instead of vanishing. `anchorDay` is the day of the month the
+ * reminder was first set for, so a month-end reminder doesn't drift earlier
+ * for good after February.
  */
 export function nextOccurrence(
   dueDate: number,
   recurrence: Recurrence,
+  anchorDay?: number,
 ): number | null {
   switch (recurrence) {
     case "weekly":
-      return dueDate + 7 * DAY_MS;
+      return addDays(dueDate, 7);
     case "monthly":
-      return addMonths(dueDate, 1);
+      return addMonths(dueDate, 1, anchorDay);
     case "yearly":
-      return addMonths(dueDate, 12);
+      return addMonths(dueDate, 12, anchorDay);
     default:
       return null;
   }
+}
+
+const NOTIFY_HOUR = 9;
+const NOTIFY_HOUR_LATE = 18;
+
+/**
+ * When to actually buzz the phone for a due date (which is stored as local
+ * midnight): 9am that day, or 6pm if 9am has already gone by. Returns null
+ * when both have passed — the in-app list still shows it.
+ */
+export function notificationTime(
+  dueDate: number,
+  now: number = Date.now(),
+): number | null {
+  for (const hour of [NOTIFY_HOUR, NOTIFY_HOUR_LATE]) {
+    const at = new Date(dueDate);
+    at.setHours(hour, 0, 0, 0);
+    if (at.getTime() > now) return at.getTime();
+  }
+  return null;
 }
 
 export function normalizeRecurrence(value: string | undefined): Recurrence {

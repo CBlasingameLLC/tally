@@ -51,3 +51,21 @@ export function formatPercent(rate: number): string {
     maximumFractionDigits: 3,
   })}%`;
 }
+
+/** Highest annual interest rate the app accepts (36%). Matches Apple's ceiling
+ *  for loan apps, and nobody should be charging a friend more than that. */
+export const MAX_ANNUAL_RATE = 0.36;
+
+/** Parse a typed percentage ("5", "7.5%") into an annual decimal rate. Returns
+ *  an error message instead when it's missing, not a number, or over the cap. */
+export function parseRatePercent(input: string): { rate: number } | { error: string } {
+  const cleaned = input.replace(/[%\s]/g, "");
+  const percent = Number(cleaned);
+  if (cleaned === "" || !Number.isFinite(percent) || percent <= 0) {
+    return { error: "Enter an interest rate above 0%, or choose None." };
+  }
+  if (percent > MAX_ANNUAL_RATE * 100) {
+    return { error: `Keep it friendly — the most you can set is ${MAX_ANNUAL_RATE * 100}% a year.` };
+  }
+  return { rate: percent / 100 };
+}

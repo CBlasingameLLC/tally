@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { shrinkImage } from "../lib/image";
 import { recognizeReceipt, type ExtractedReceipt } from "../lib/ocr";
 
 export interface CapturedReceipt {
@@ -31,13 +32,15 @@ export function ReceiptCapture({ onCapture }: Props) {
     if (!file) return;
     setBusy(true);
     try {
+      // Read text from the full-resolution photo, but only store a small copy.
       const extracted = await recognizeReceipt(file);
-      const url = URL.createObjectURL(file);
+      const blob = await shrinkImage(file);
+      const url = URL.createObjectURL(blob);
       setThumbUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev);
         return url;
       });
-      onCapture({ blob: file, extracted });
+      onCapture({ blob, extracted });
     } finally {
       setBusy(false);
       e.target.value = "";

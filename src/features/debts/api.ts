@@ -1,6 +1,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../../db/db";
 import type { Debt } from "../../db/models";
+import { removeRemindersForDebts, syncNativeReminders } from "../reminders/api";
 
 export function useDebtsForPerson(
   personId: number | undefined,
@@ -37,27 +38,39 @@ export async function updateDebt(
   patch: Partial<Debt>,
 ): Promise<void> {
   await db.debts.update(id, patch);
+  await syncNativeReminders(id);
 }
 
+/** Change a debt's status, stamping the moment it closed so its balance
+ *  freezes there. Reopening clears both stamps. */
 export async function setDebtStatus(
   id: number,
   status: Debt["status"],
 ): Promise<void> {
-  if (status === "forgiven") {
-    // Nothing left to remind about, and the balance freezes as of now.
-    await db.transaction("rw", db.debts, db.reminders, async () => {
-      await db.debts.update(id, { status, forgivenAt: Date.now() });
-      await db.reminders.where("debtId").equals(id).delete();
-    });
-  } else {
-    await db.debts.update(id, { status, forgivenAt: undefined });
-  }
+  const now = Date.now();
+  await db.debts.update(id, {
+    status,
+    forgivenAt: status === "forgiven" ? now : undefined,
+    settledAt: status === "settled" ? now : undefined,
+  });
+  // A forgiven debt has nothing left to remind about. A settled one keeps its
+  // reminders (silenced while it's closed) in case it's reopened.
+  if (status === "forgiven") await removeRemindersForDebts([id]);
+  else await syncNativeReminders(id);
+}
+
+/** Delete debts and everything hanging off them: payments, reminders (and
+ *  their notifications), and receipt photos. */
+export async function deleteDebts(ids: number[]): Promise<void> {
+  if (ids.length === 0) return;
+  await removeRemindersForDebts(ids);
+  await db.transaction("rw", db.debts, db.payments, db.receipts, async () => {
+    await db.payments.where("debtId").anyOf(ids).delete();
+    await db.receipts.where("debtId").anyOf(ids).delete();
+    await db.debts.bulkDelete(ids);
+  });
 }
 
 export async function deleteDebt(id: number): Promise<void> {
-  await db.transaction("rw", db.debts, db.payments, db.reminders, async () => {
-    await db.payments.where("debtId").equals(id).delete();
-    await db.reminders.where("debtId").equals(id).delete();
-    await db.debts.delete(id);
-  });
+  await deleteDebts([id]);
 }

@@ -213,15 +213,40 @@ export async function addTripParticipant(
   });
 }
 
-/** Remove a participant from a trip. Callers should confirm with the user
- *  first if the participant has a nonzero net (see useTripParticipantNets) —
- *  this just performs the removal. */
+/** Whether someone paid for, shares in, or settled anything in a trip. */
+export async function hasTripActivity(
+  tripId: number,
+  participantId: number,
+): Promise<boolean> {
+  const expenses = await db.tripExpenses.where("tripId").equals(tripId).toArray();
+  if (
+    expenses.some(
+      (e) =>
+        e.paidByParticipantId === participantId ||
+        e.splits.some((s) => s.participantId === participantId),
+    )
+  ) {
+    return true;
+  }
+  const settlements = await db.tripSettlements.where("tripId").equals(tripId).toArray();
+  return settlements.some(
+    (s) => s.fromParticipantId === participantId || s.toParticipantId === participantId,
+  );
+}
+
+/** Remove a participant from a trip. Throws if they're part of any expense or
+ *  settlement: the group's balances only add up with everyone in them. */
 export async function removeTripParticipant(
   tripId: number,
   participantId: number,
 ): Promise<void> {
   const trip = await db.trips.get(tripId);
   if (!trip) return;
+  if (await hasTripActivity(tripId, participantId)) {
+    throw new Error(
+      "They're part of this group's expenses or settlements. Edit or delete those first.",
+    );
+  }
   await db.trips.update(tripId, {
     participantIds: trip.participantIds.filter((id) => id !== participantId),
   });
@@ -260,6 +285,7 @@ export interface NewTripExpenseInput {
   items?: TripExpenseItem[];
   taxCents?: number;
   tipCents?: number;
+  discountCents?: number;
 }
 
 export async function addTripExpense(input: NewTripExpenseInput): Promise<number> {
@@ -274,6 +300,7 @@ export async function addTripExpense(input: NewTripExpenseInput): Promise<number
     items: input.items,
     taxCents: input.taxCents,
     tipCents: input.tipCents,
+    discountCents: input.discountCents,
     createdAt: Date.now(),
   });
 }

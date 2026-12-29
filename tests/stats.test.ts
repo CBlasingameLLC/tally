@@ -32,9 +32,9 @@ describe("lifetimeTotals", () => {
       }),
     ];
     const paid = new Map([
-      [1, 3_000],
-      [2, 2_000],
-      [3, 500],
+      [1, [{ date: 0, amountCents: 3_000 }]],
+      [2, [{ date: 0, amountCents: 2_000 }]],
+      [3, [{ date: 0, amountCents: 500 }]],
     ]);
     expect(lifetimeTotals(debts, paid)).toEqual({
       lentCents: 12_000,

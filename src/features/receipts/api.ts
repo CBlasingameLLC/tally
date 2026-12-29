@@ -11,17 +11,27 @@ export interface NewReceiptInput {
   extracted?: ExtractedReceipt;
 }
 
+/** Attach a receipt photo. A debt or expense has one receipt, so attaching a
+ *  new one replaces the old. */
 export async function addReceipt(input: NewReceiptInput): Promise<number> {
-  return db.receipts.add({
-    debtId: input.debtId,
-    paymentId: input.paymentId,
-    tripExpenseId: input.tripExpenseId,
-    imageBlob: input.imageBlob,
-    ocrText: input.extracted?.rawText,
-    extractedMerchant: input.extracted?.merchant,
-    extractedAmountCents: input.extracted?.amountCents,
-    extractedDate: input.extracted?.date,
-    createdAt: Date.now(),
+  return db.transaction("rw", db.receipts, async () => {
+    if (input.debtId !== undefined) {
+      await db.receipts.where("debtId").equals(input.debtId).delete();
+    }
+    if (input.tripExpenseId !== undefined) {
+      await db.receipts.where("tripExpenseId").equals(input.tripExpenseId).delete();
+    }
+    return db.receipts.add({
+      debtId: input.debtId,
+      paymentId: input.paymentId,
+      tripExpenseId: input.tripExpenseId,
+      imageBlob: input.imageBlob,
+      ocrText: input.extracted?.rawText,
+      extractedMerchant: input.extracted?.merchant,
+      extractedAmountCents: input.extracted?.amountCents,
+      extractedDate: input.extracted?.date,
+      createdAt: Date.now(),
+    });
   });
 }
 

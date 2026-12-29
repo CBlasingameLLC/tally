@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Header } from "../components/Header";
 import { DISCLAIMER_TEXT } from "../components/Disclaimer";
 import { applyTheme, updateSettings, useSettings } from "../features/settings";
+import { cancelAllNativeReminders, syncAllNativeReminders } from "../features/reminders/api";
 import { downloadBackup, restoreBackup } from "../lib/export";
 import {
   requestWebNotificationPermission,
@@ -39,7 +40,13 @@ export function SettingsPage() {
     }
     try {
       const text = await file.text();
-      await restoreBackup(text);
+      await cancelAllNativeReminders();
+      try {
+        await restoreBackup(text);
+      } finally {
+        // Also after a failed restore, to put the old reminders back.
+        await syncAllNativeReminders();
+      }
       alert("Backup restored.");
     } catch (err) {
       alert(err instanceof Error ? err.message : "Could not restore backup.");

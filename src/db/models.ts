@@ -33,6 +33,8 @@ export interface Debt {
   /** Set when status becomes "forgiven"; also freezes the displayed/owed
    *  amount so interest stops accruing against "now". */
   forgivenAt?: number;
+  /** Set when status becomes "settled"; freezes the amount the same way. */
+  settledAt?: number;
   createdAt: number;
 }
 
@@ -116,6 +118,8 @@ export interface TripExpense {
   items?: TripExpenseItem[];
   taxCents?: number;
   tipCents?: number;
+  /** Coupons/comps, as a positive amount taken off the bill. */
+  discountCents?: number;
   createdAt: number;
 }
 
@@ -135,6 +139,9 @@ export interface Reminder {
   debtId: number;
   dueDate: number;
   recurrence?: string;
+  /** Day of the month a monthly/yearly reminder was set for, so "the 31st"
+   *  returns to the 31st after passing through a shorter month. */
+  anchorDay?: number;
   notificationId?: number;
   createdAt: number;
 }

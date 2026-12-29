@@ -6,10 +6,12 @@ import {
   hasReminderScheduler,
   nextOccurrence,
   normalizeRecurrence,
+  notificationTime,
   reminderStatus,
   type DueStatus,
   type Recurrence,
 } from "../../lib/reminders";
+import { debtOutstandingCents } from "../../lib/debtMath";
 import { formatMoney } from "../../lib/format";
 
 /** A reminder plus the debt/person it belongs to, for the cross-debt due list. */
@@ -55,34 +57,21 @@ export function useUpcomingReminders(): ReminderView[] | undefined {
   });
 }
 
+/** Notification wording for a debt, using what's still owed on the day it
+ *  fires — not the original amount. */
 async function buildNotificationText(
-  debtId: number,
+  debt: Debt,
+  at: number,
 ): Promise<{ title: string; body: string }> {
-  const debt = await db.debts.get(debtId);
-  const person = debt ? await db.people.get(debt.personId) : undefined;
+  const person = await db.people.get(debt.personId);
+  const payments = await db.payments.where("debtId").equals(debt.id!).toArray();
   const who = person?.name ?? "someone";
-  const amount = debt ? formatMoney(debt.principalCents, debt.currency) : "";
-  const verb = debt?.direction === "iOwe" ? `You owe ${who}` : `${who} owes you`;
-  return {
-    title: "Tally reminder",
-    body: debt ? `${verb} ${amount}` : "A payment is due.",
-  };
-}
-
-/** Schedule the OS notification when a native scheduler is present (no-op on web). */
-async function scheduleNative(reminder: Reminder): Promise<void> {
-  const s = getReminderScheduler();
-  if (!s || reminder.id === undefined) return;
-  const { title, body } = await buildNotificationText(reminder.debtId);
-  const notificationId = await s.schedule({
-    id: reminder.id,
-    title,
-    body,
-    at: reminder.dueDate,
-  });
-  if (notificationId !== undefined) {
-    await db.reminders.update(reminder.id, { notificationId });
-  }
+  const amount = formatMoney(
+    Math.max(0, debtOutstandingCents(debt, payments, at)),
+    debt.currency,
+  );
+  const verb = debt.direction === "iOwe" ? `You owe ${who}` : `${who} owes you`;
+  return { title: "Tally reminder", body: `${verb} ${amount}` };
 }
 
 async function cancelNative(reminder: Reminder): Promise<void> {
@@ -95,6 +84,51 @@ async function cancelNative(reminder: Reminder): Promise<void> {
   }
 }
 
+/**
+ * Bring the OS notifications for a debt in line with its reminders: cancel
+ * whatever was scheduled and, if the debt is still open, schedule each one
+ * again with the current amount. Call after anything that changes a debt's
+ * balance, status, or reminders. No-op where there's no native scheduler.
+ */
+export async function syncNativeReminders(debtId: number): Promise<void> {
+  const s = getReminderScheduler();
+  if (!s) return;
+  const debt = await db.debts.get(debtId);
+  for (const reminder of await db.reminders.where("debtId").equals(debtId).toArray()) {
+    await cancelNative(reminder);
+    let notificationId: number | undefined;
+    const at = notificationTime(reminder.dueDate);
+    if (debt?.status === "open" && at !== null) {
+      const { title, body } = await buildNotificationText(debt, at);
+      notificationId = await s.schedule({ id: reminder.id!, title, body, at });
+    }
+    await db.reminders.update(reminder.id!, { notificationId });
+  }
+}
+
+/** Delete every reminder on these debts, cancelling their notifications too. */
+export async function removeRemindersForDebts(debtIds: number[]): Promise<void> {
+  if (debtIds.length === 0) return;
+  const reminders = await db.reminders.where("debtId").anyOf(debtIds).toArray();
+  for (const reminder of reminders) await cancelNative(reminder);
+  await db.reminders.bulkDelete(reminders.map((r) => r.id!));
+}
+
+/** Cancel every scheduled notification — before a restore replaces the table
+ *  that knows their ids. */
+export async function cancelAllNativeReminders(): Promise<void> {
+  for (const reminder of await db.reminders.toArray()) await cancelNative(reminder);
+}
+
+/** Schedule notifications for every reminder — after a restore. */
+export async function syncAllNativeReminders(): Promise<void> {
+  if (!hasReminderScheduler()) return;
+  const reminders = await db.reminders.toArray();
+  for (const debtId of new Set(reminders.map((r) => r.debtId))) {
+    await syncNativeReminders(debtId);
+  }
+}
+
 export async function addReminder(
   debtId: number,
   dueDate: number,
@@ -104,12 +138,13 @@ export async function addReminder(
     debtId,
     dueDate,
     recurrence: recurrence === "none" ? undefined : recurrence,
+    anchorDay:
+      recurrence === "monthly" || recurrence === "yearly"
+        ? new Date(dueDate).getDate()
+        : undefined,
     createdAt: Date.now(),
   });
-  if (hasReminderScheduler()) {
-    const reminder = await db.reminders.get(id);
-    if (reminder) await scheduleNative(reminder);
-  }
+  await syncNativeReminders(debtId);
   return id;
 }
 
@@ -129,22 +164,24 @@ export async function completeReminder(id: number): Promise<void> {
   const next = nextOccurrence(
     reminder.dueDate,
     normalizeRecurrence(reminder.recurrence),
+    reminder.anchorDay,
   );
-  await cancelNative(reminder);
   if (next === null) {
-    await db.reminders.delete(id);
+    await deleteReminder(id);
     return;
   }
-  await db.reminders.update(id, { dueDate: next, notificationId: undefined });
-  const updated = await db.reminders.get(id);
-  if (updated && hasReminderScheduler()) await scheduleNative(updated);
+  await db.reminders.update(id, { dueDate: next });
+  await syncNativeReminders(reminder.debtId);
 }
 
-/** One-shot read of reminders that are due today or overdue (for notifying). */
+/** One-shot read of reminders on open debts that are due today or overdue
+ *  (for notifying). */
 export async function dueReminders(now: number = Date.now()): Promise<Reminder[]> {
-  const reminders = await db.reminders.toArray();
-  return reminders.filter((r) => {
-    const status = reminderStatus(r.dueDate, now);
-    return status === "overdue" || status === "dueToday";
-  });
+  const due: Reminder[] = [];
+  for (const r of await db.reminders.toArray()) {
+    if (reminderStatus(r.dueDate, now) === "upcoming") continue;
+    const debt = await db.debts.get(r.debtId);
+    if (debt?.status === "open") due.push(r);
+  }
+  return due;
 }

@@ -1,71 +1,14 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, peekSettings } from "../db/db";
 import { ME_ID, type Debt } from "../db/models";
-import { accruedInterestCents, debtBalanceCents } from "../lib/finance";
+import { signedBalanceCents } from "../lib/debtMath";
 import { ledgerEntriesForTrip } from "./trips/api";
 import { pairwiseNetCents, participantNetCents } from "../lib/tripSplit";
 
-/**
- * Outstanding balance of a single debt as of `asOf`, in cents:
- * principal + accrued interest − payments so far. Always the gross amount
- * (direction is applied by the caller when netting).
- */
-export function debtOutstandingCents(
-  debt: Debt,
-  paymentsTotalCents: number,
-  asOf: number = Date.now(),
-): number {
-  const accrued = accruedInterestCents(
-    debt.principalCents,
-    {
-      type: debt.interestType,
-      annualRate: debt.interestRate,
-      compoundPeriodsPerYear: debt.compoundPeriodsPerYear,
-    },
-    debt.openedAt,
-    asOf,
-  );
-  return debtBalanceCents(debt.principalCents, accrued, paymentsTotalCents);
-}
-
-/** Signed contribution of a debt to a net position (+ = they owe me). */
-export function signedBalanceCents(
-  debt: Debt,
-  paymentsTotalCents: number,
-  asOf: number = Date.now(),
-): number {
-  const outstanding = debtOutstandingCents(debt, paymentsTotalCents, asOf);
-  return debt.direction === "owedToMe" ? outstanding : -outstanding;
-}
-
-async function paymentsTotalFor(debtId: number): Promise<number> {
-  const payments = await db.payments.where("debtId").equals(debtId).toArray();
-  return payments.reduce((sum, p) => sum + p.amountCents, 0);
-}
-
-/** My (ME_ID's) net position across every trip I'm a participant in. Trips I
- *  don't participate in never contribute here — that's the point of ME_ID
- *  being optional. */
-async function myTripsNetCents(): Promise<number> {
-  const trips = await db.trips.where("participantIds").equals(ME_ID).toArray();
-  let net = 0;
-  for (const trip of trips) {
-    const entries = await ledgerEntriesForTrip(trip.id!);
-    net += participantNetCents(entries, ME_ID);
-  }
-  return net;
-}
-
-/** My net position with one specific person across every trip we both share. */
-async function myTripsNetCentsWithPerson(personId: number): Promise<number> {
-  const trips = await db.trips.where("participantIds").equals(ME_ID).toArray();
-  let net = 0;
-  for (const trip of trips) {
-    if (!trip.participantIds.includes(personId)) continue;
-    const entries = await ledgerEntriesForTrip(trip.id!);
-    net += pairwiseNetCents(entries, ME_ID, personId);
-  }
-  return net;
+/** A debt's signed live balance, with its payments loaded. */
+async function signedBalanceOf(debt: Debt): Promise<number> {
+  const payments = await db.payments.where("debtId").equals(debt.id!).toArray();
+  return signedBalanceCents(debt, payments);
 }
 
 /**
@@ -93,26 +36,57 @@ function toSortedNets(map: Map<string, number>, primaryCurrency: string): Curren
   return entries.map(([currency, netCents]) => ({ currency, netCents }));
 }
 
-/** Net position with one person, one entry per currency (+ = they owe me).
- *  Includes direct 1:1 debts plus our shared-trip net (trips are always
- *  denominated in the app's default currency today, since trip currency
- *  isn't user-editable yet). Live. */
+/** My position with one person in every trip we share, nonzero entries only.
+ *  Each trip keeps its own currency — it's fixed when the trip is created and
+ *  doesn't follow later changes to the app's default. */
+async function sharedTripContributions(personId: number): Promise<TripContribution[]> {
+  const myTrips = await db.trips.where("participantIds").equals(ME_ID).toArray();
+  const contributions: TripContribution[] = [];
+  for (const trip of myTrips) {
+    if (!trip.participantIds.includes(personId)) continue;
+    const entries = await ledgerEntriesForTrip(trip.id!);
+    const netCents = pairwiseNetCents(entries, ME_ID, personId);
+    if (netCents === 0) continue;
+    contributions.push({
+      tripId: trip.id!,
+      tripName: trip.name,
+      currency: trip.currency,
+      netCents,
+    });
+  }
+  return contributions;
+}
+
+/** Open 1:1 debts with one person, summed per currency (+ = they owe me). */
+async function directNets(personId: number): Promise<Map<string, number>> {
+  const debts = await db.debts.where("personId").equals(personId).toArray();
+  const byCurrency = new Map<string, number>();
+  for (const debt of debts) {
+    if (debt.status !== "open") continue;
+    addToMap(byCurrency, debt.currency, await signedBalanceOf(debt));
+  }
+  return byCurrency;
+}
+
+/** Net position with one person, one entry per currency (+ = they owe me):
+ *  direct 1:1 debts plus our shared-trip nets. */
+export async function personNets(personId: number): Promise<CurrencyNet[]> {
+  const settings = await peekSettings();
+  const byCurrency = await directNets(personId);
+  for (const trip of await sharedTripContributions(personId)) {
+    addToMap(byCurrency, trip.currency, trip.netCents);
+  }
+  return toSortedNets(byCurrency, settings.defaultCurrency);
+}
+
+/** Live version of `personNets`. */
 export function usePersonNetCents(
   personId: number | undefined,
 ): CurrencyNet[] | undefined {
-  return useLiveQuery(async () => {
-    if (personId === undefined) return [];
-    const settings = await peekSettings();
-    const debts = await db.debts.where("personId").equals(personId).toArray();
-    const byCurrency = new Map<string, number>();
-    for (const debt of debts) {
-      if (debt.status !== "open") continue;
-      const total = await paymentsTotalFor(debt.id!);
-      addToMap(byCurrency, debt.currency, signedBalanceCents(debt, total));
-    }
-    addToMap(byCurrency, settings.defaultCurrency, await myTripsNetCentsWithPerson(personId));
-    return toSortedNets(byCurrency, settings.defaultCurrency);
-  }, [personId]);
+  return useLiveQuery(
+    async () => (personId === undefined ? [] : personNets(personId)),
+    [personId],
+  );
 }
 
 export interface TripContribution {
@@ -131,24 +105,10 @@ export function usePersonBalanceBreakdown(
   return useLiveQuery(async () => {
     if (personId === undefined) return { direct: [], trips: [] };
     const settings = await peekSettings();
-    const debts = await db.debts.where("personId").equals(personId).toArray();
-    const directByCurrency = new Map<string, number>();
-    for (const debt of debts) {
-      if (debt.status !== "open") continue;
-      const total = await paymentsTotalFor(debt.id!);
-      addToMap(directByCurrency, debt.currency, signedBalanceCents(debt, total));
-    }
-    const myTrips = await db.trips.where("participantIds").equals(ME_ID).toArray();
-    const trips: TripContribution[] = [];
-    for (const trip of myTrips) {
-      if (!trip.participantIds.includes(personId)) continue;
-      const entries = await ledgerEntriesForTrip(trip.id!);
-      const netCents = pairwiseNetCents(entries, ME_ID, personId);
-      if (netCents !== 0) {
-        trips.push({ tripId: trip.id!, tripName: trip.name, currency: trip.currency, netCents });
-      }
-    }
-    return { direct: toSortedNets(directByCurrency, settings.defaultCurrency), trips };
+    return {
+      direct: toSortedNets(await directNets(personId), settings.defaultCurrency),
+      trips: await sharedTripContributions(personId),
+    };
   }, [personId]);
 }
 
@@ -161,49 +121,52 @@ export interface CurrencySummary {
 
 /** Whole-portfolio summary across every open debt plus my trip exposure, one
  *  entry per currency actually in play (the app's default currency always
- *  appears, even at zero, so the summary card always has something to show).
- *  Live. */
-export function useOverallSummary(): CurrencySummary[] | undefined {
-  return useLiveQuery(async () => {
-    const settings = await peekSettings();
-    const debts = await db.debts.where("status").equals("open").toArray();
-    const owedByCurrency = new Map<string, number>();
-    const oweByCurrency = new Map<string, number>();
-    for (const debt of debts) {
-      const total = await paymentsTotalFor(debt.id!);
-      const signed = signedBalanceCents(debt, total);
-      if (signed >= 0) addToMap(owedByCurrency, debt.currency, signed);
-      else addToMap(oweByCurrency, debt.currency, -signed);
-    }
-    const tripsNet = await myTripsNetCents();
-    if (tripsNet >= 0) addToMap(owedByCurrency, settings.defaultCurrency, tripsNet);
-    else addToMap(oweByCurrency, settings.defaultCurrency, -tripsNet);
+ *  appears, even at zero, so the summary card always has something to show). */
+export async function overallSummary(): Promise<CurrencySummary[]> {
+  const { defaultCurrency } = await peekSettings();
+  const owedByCurrency = new Map<string, number>();
+  const oweByCurrency = new Map<string, number>();
+  function add(currency: string, signedCents: number) {
+    if (signedCents >= 0) addToMap(owedByCurrency, currency, signedCents);
+    else addToMap(oweByCurrency, currency, -signedCents);
+  }
 
-    const currencies = new Set([
-      settings.defaultCurrency,
-      ...owedByCurrency.keys(),
-      ...oweByCurrency.keys(),
-    ]);
-    const result: CurrencySummary[] = [...currencies].map((currency) => {
+  for (const debt of await db.debts.where("status").equals("open").toArray()) {
+    add(debt.currency, await signedBalanceOf(debt));
+  }
+
+  // Trips I'm not a participant in never contribute — that's the point of
+  // ME_ID being optional. Netted per currency before splitting into owed/owe.
+  const tripNets = new Map<string, number>();
+  for (const trip of await db.trips.where("participantIds").equals(ME_ID).toArray()) {
+    const entries = await ledgerEntriesForTrip(trip.id!);
+    addToMap(tripNets, trip.currency, participantNetCents(entries, ME_ID));
+  }
+  for (const [currency, netCents] of tripNets) {
+    if (netCents !== 0) add(currency, netCents);
+  }
+
+  const currencies = new Set([
+    defaultCurrency,
+    ...owedByCurrency.keys(),
+    ...oweByCurrency.keys(),
+  ]);
+  return [...currencies]
+    .map((currency) => {
       const owedToMeCents = owedByCurrency.get(currency) ?? 0;
       const iOweCents = oweByCurrency.get(currency) ?? 0;
       return { currency, owedToMeCents, iOweCents, netCents: owedToMeCents - iOweCents };
-    });
-    result.sort((a, b) =>
-      a.currency === settings.defaultCurrency
+    })
+    .sort((a, b) =>
+      a.currency === defaultCurrency
         ? -1
-        : b.currency === settings.defaultCurrency
+        : b.currency === defaultCurrency
           ? 1
           : a.currency.localeCompare(b.currency),
     );
-    return result;
-  });
 }
 
-/** Payments total for a debt, live (used on the debt detail screen). */
-export function usePaymentsTotal(debtId: number | undefined): number | undefined {
-  return useLiveQuery(
-    () => (debtId === undefined ? 0 : paymentsTotalFor(debtId)),
-    [debtId],
-  );
+/** Live version of `overallSummary`. */
+export function useOverallSummary(): CurrencySummary[] | undefined {
+  return useLiveQuery(overallSummary);
 }

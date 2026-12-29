@@ -124,7 +124,7 @@ export function Home() {
 
         <RemindersSection />
 
-        <TripsSection currency={currency} />
+        <TripsSection />
 
         <div className="section-title">People</div>
         {people && people.length > 0 ? (
@@ -208,7 +208,7 @@ function RemindersSection() {
   );
 }
 
-function TripsSection({ currency }: { currency: string }) {
+function TripsSection() {
   const trips = useTrips();
   if (trips === undefined) return null;
   const active = trips.filter((t) => t.status === "active").slice(0, 3);
@@ -232,7 +232,7 @@ function TripsSection({ currency }: { currency: string }) {
       {active.length > 0 ? (
         <div className="list">
           {active.map((t) => (
-            <TripHomeRow key={t.id} trip={t} currency={currency} />
+            <TripHomeRow key={t.id} trip={t} />
           ))}
         </div>
       ) : (
@@ -251,7 +251,7 @@ function TripsSection({ currency }: { currency: string }) {
   );
 }
 
-function TripHomeRow({ trip, currency }: { trip: Trip; currency: string }) {
+function TripHomeRow({ trip }: { trip: Trip }) {
   const nets = useTripParticipantNets(trip.id);
   const isParticipant = trip.participantIds.includes(ME_ID);
   const myNet = nets?.find((n) => n.participantId === ME_ID)?.netCents;
@@ -270,7 +270,7 @@ function TripHomeRow({ trip, currency }: { trip: Trip; currency: string }) {
             ? "…"
             : myNet === 0
               ? "—"
-              : formatMoney(Math.abs(myNet), currency)}
+              : formatMoney(Math.abs(myNet), trip.currency)}
         </span>
       ) : (
         <span className="pill">Not you</span>
