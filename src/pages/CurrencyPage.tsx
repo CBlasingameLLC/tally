@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Header } from "../components/Header";
 import { useSettings, updateSettings } from "../features/settings";
-import { CURRENCIES } from "./SettingsPage";
+import { CURRENCIES } from "../lib/currency";
 import { convert, fetchRate, formatRateAge } from "../lib/currency";
 import { formatMoney, parseMoneyToCents } from "../lib/format";
 

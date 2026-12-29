@@ -9,9 +9,14 @@ import {
   useUpcomingReminders,
 } from "../features/reminders/api";
 import { useTripParticipantNets, useTrips } from "../features/trips/api";
+import { useOpenDeals } from "../features/deals/api";
+import { createSplit, useDraftSplits } from "../features/splits/api";
 import { useSettings } from "../features/settings";
 import { estimateInBase } from "../lib/currency";
+import { APP_NAME } from "../lib/brand";
+import { currentTerms } from "../lib/deal";
 import { formatMoney } from "../lib/format";
+import { findEncoded } from "../lib/messages";
 import { describeDue } from "../lib/reminders";
 import { ME_ID, type Person, type Trip } from "../db/models";
 
@@ -52,7 +57,7 @@ export function Home() {
   const summaries = useOverallSummary();
   const settings = useSettings();
   const currency = settings?.defaultCurrency ?? "USD";
-  const [adding, setAdding] = useState(false);
+  const [sheet, setSheet] = useState<"menu" | "person" | "link" | null>(null);
 
   const primary = summaries?.[0];
   const net = primary?.netCents ?? 0;
@@ -66,7 +71,7 @@ export function Home() {
   return (
     <div className="app">
       <Header
-        title="Tally"
+        title={APP_NAME}
         right={
           <Link className="btn ghost" to="/settings" aria-label="Settings">
             ⚙
@@ -122,6 +127,8 @@ export function Home() {
           </Link>
         </section>
 
+        <InProgressSection />
+
         <RemindersSection />
 
         <TripsSection />
@@ -138,7 +145,7 @@ export function Home() {
             <div className="big">🤝</div>
             <p>No one here yet.</p>
             <p className="muted">
-              Add a friend to start tracking what's owed.
+              Split a receipt, make a deal, or add a friend with +.
             </p>
           </div>
         )}
@@ -146,14 +153,146 @@ export function Home() {
 
       <button
         className="fab"
-        aria-label="Add person"
-        onClick={() => setAdding(true)}
+        aria-label="Add something"
+        onClick={() => setSheet("menu")}
       >
         +
       </button>
 
-      {adding && <AddPersonModal onClose={() => setAdding(false)} />}
+      {sheet === "menu" && (
+        <AddMenu
+          currency={currency}
+          onPerson={() => setSheet("person")}
+          onLink={() => setSheet("link")}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {sheet === "person" && <AddPersonModal onClose={() => setSheet(null)} />}
+      {sheet === "link" && <OpenLinkModal onClose={() => setSheet(null)} />}
     </div>
+  );
+}
+
+function AddMenu({
+  currency,
+  onPerson,
+  onLink,
+  onClose,
+}: {
+  currency: string;
+  onPerson: () => void;
+  onLink: () => void;
+  onClose: () => void;
+}) {
+  const navigate = useNavigate();
+  const item = (emoji: string, title: string, meta: string, onClick: () => void) => (
+    <button type="button" className="row" onClick={onClick}>
+      <span aria-hidden="true" style={{ fontSize: "1.4rem" }}>
+        {emoji}
+      </span>
+      <span className="grow">
+        <span className="title">{title}</span>
+        <br />
+        <span className="meta">{meta}</span>
+      </span>
+    </button>
+  );
+  return (
+    <Modal title="What's up?" onClose={onClose}>
+      <div className="list">
+        {item("🧾", "Split a receipt", "Everyone pays for what they had", async () =>
+          navigate(`/split/${await createSplit(currency)}`),
+        )}
+        {item("🤝", "Make a deal", "Borrow or lend, and haggle over it", () =>
+          navigate("/deal/new"),
+        )}
+        {item("👋", "Add a person", "Start a tab with someone", onPerson)}
+        {item("🔗", "Open a link", "Paste something a friend sent you", onLink)}
+      </div>
+    </Modal>
+  );
+}
+
+function OpenLinkModal({ onClose }: { onClose: () => void }) {
+  const navigate = useNavigate();
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+
+  function open(e: React.FormEvent) {
+    e.preventDefault();
+    const code = findEncoded(text);
+    if (!code) {
+      setError("There's no link in that. Copy the whole message and try again.");
+      return;
+    }
+    navigate(`/open/${code}`);
+  }
+
+  return (
+    <Modal title="Open a link" onClose={onClose}>
+      <form onSubmit={open}>
+        <div className="field">
+          <label htmlFor="pasted">Paste the message or link</label>
+          <textarea
+            id="pasted"
+            rows={4}
+            autoFocus
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </div>
+        {error && <p className="error" style={{ marginBottom: 12 }}>{error}</p>}
+        <button className="btn primary block">Open</button>
+      </form>
+    </Modal>
+  );
+}
+
+/** Negotiations and half-finished receipts, so neither gets forgotten. */
+function InProgressSection() {
+  const deals = useOpenDeals();
+  const drafts = useDraftSplits();
+  const people = usePeople();
+  if (!deals || !drafts || !people || deals.length + drafts.length === 0) return null;
+  const nameOf = (id: number) => people.find((p) => p.id === id)?.name ?? "Someone";
+
+  return (
+    <>
+      <div className="section-title">In progress</div>
+      <div className="list">
+        {deals.map((deal) => {
+          const terms = currentTerms(deal);
+          return (
+            <Link className="row" key={`d${deal.id}`} to={`/deal/${deal.id}`}>
+              <span className="avatar">🤝</span>
+              <span className="grow">
+                <span className="title">{nameOf(deal.personId)}</span>
+                <br />
+                <span className="meta">
+                  {deal.status === "myMove" ? "Your move" : "Waiting on them"}
+                  {terms.description ? ` · ${terms.description}` : ""}
+                </span>
+              </span>
+              <span className="amount">{formatMoney(terms.amountCents, terms.currency)}</span>
+            </Link>
+          );
+        })}
+        {drafts.map((split) => (
+          <Link className="row" key={`s${split.id}`} to={`/split/${split.id}`}>
+            <span className="avatar">🧾</span>
+            <span className="grow">
+              <span className="title">{split.title || "Untitled receipt"}</span>
+              <br />
+              <span className="meta">
+                {split.pickedIds.length > 0
+                  ? `${split.pickedIds.length} picked so far`
+                  : "Not on the tab yet"}
+              </span>
+            </span>
+          </Link>
+        ))}
+      </div>
+    </>
   );
 }
 

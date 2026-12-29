@@ -8,7 +8,13 @@ import {
   type DatedPayment,
 } from "./finance";
 
-export type PaymentLike = Pick<Payment, "date" | "amountCents">;
+export type PaymentLike = Pick<Payment, "date" | "amountCents" | "status">;
+
+/** Payments that count toward the balance: not the ones still waiting for the
+ *  other person to confirm they arrived. */
+export function confirmedPayments<T extends PaymentLike>(payments: T[]): T[] {
+  return payments.filter((p) => p.status === undefined);
+}
 
 /**
  * Collapse a timestamp to its local calendar day, expressed as UTC midnight so
@@ -30,8 +36,9 @@ export function debtAsOf(debt: Debt, now: number = Date.now()): number {
   return now;
 }
 
+/** Total confirmed payments. */
 export function paymentsTotalCents(payments: PaymentLike[]): number {
-  return payments.reduce((sum, p) => sum + p.amountCents, 0);
+  return confirmedPayments(payments).reduce((sum, p) => sum + p.amountCents, 0);
 }
 
 /** Interest accrued on a debt so far, net of the effect of its payments. */
@@ -40,7 +47,7 @@ export function debtInterestCents(
   payments: PaymentLike[],
   asOf: number = debtAsOf(debt),
 ): number {
-  const dated: DatedPayment[] = payments.map((p) => ({
+  const dated: DatedPayment[] = confirmedPayments(payments).map((p) => ({
     date: calendarDayMs(p.date),
     amountCents: p.amountCents,
   }));

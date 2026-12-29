@@ -3,6 +3,12 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Header } from "../components/Header";
 import { Modal } from "../components/Modal";
 import { DisclaimerNote } from "../components/Disclaimer";
+import {
+  HandlesFields,
+  parseHandlesDraft,
+  toHandlesDraft,
+} from "../components/HandlesFields";
+import { NudgeSheet } from "../components/NudgeSheet";
 import { BalanceChart } from "../components/BalanceChart";
 import { StatGrid } from "../components/StatGrid";
 import { deletePerson, updatePerson, usePerson } from "../features/people/api";
@@ -23,7 +29,7 @@ import {
 } from "../features/trips/api";
 import { usePersonStats } from "../features/stats";
 import { useSettings } from "../features/settings";
-import { CURRENCIES } from "./SettingsPage";
+import { CURRENCIES } from "../lib/currency";
 import { estimateInBase } from "../lib/currency";
 import {
   formatDate,
@@ -181,6 +187,7 @@ export function PersonPage() {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
+  const [nudging, setNudging] = useState(false);
   const primaryNet = nets?.[0]?.netCents ?? 0;
   const extraNets = nets?.slice(1) ?? [];
   const estimatedTotal = extraNets.reduce<number | null>((sum, n) => {
@@ -228,7 +235,7 @@ export function PersonPage() {
       <main className="app-main">
         <section className="card summary-card">
           <div className={`net ${primaryNet === 0 ? "" : primaryNet > 0 ? "pos" : "neg"}`}>
-            {formatMoney(Math.abs(primaryNet), currency)}
+            {formatMoney(Math.abs(primaryNet), nets?.[0]?.currency ?? currency)}
           </div>
           <div className="sub">
             {primaryNet === 0
@@ -256,6 +263,17 @@ export function PersonPage() {
             </p>
           )}
         </section>
+
+        <div className="btn-row">
+          {primaryNet > 0 && (
+            <button className="btn primary" onClick={() => setNudging(true)}>
+              Nudge
+            </button>
+          )}
+          <Link className="btn link-btn" to={`/deal/new?person=${personId}`}>
+            Make a deal
+          </Link>
+        </div>
 
         {breakdown && (breakdown.trips.length > 0 || breakdown.direct.length > 1) && (
           <section className="card">
@@ -349,6 +367,14 @@ export function PersonPage() {
           onClose={() => setAdding(false)}
         />
       )}
+      {nudging && person && (
+        <NudgeSheet
+          name={person.name}
+          amountCents={primaryNet}
+          currency={nets?.[0]?.currency ?? currency}
+          onClose={() => setNudging(false)}
+        />
+      )}
       {editing && person && (
         <EditPersonModal person={person} onClose={() => setEditing(false)} />
       )}
@@ -365,12 +391,20 @@ function EditPersonModal({
 }) {
   const [name, setName] = useState(person.name);
   const [note, setNote] = useState(person.note ?? "");
+  const [handles, setHandles] = useState(() => toHandlesDraft(person.handles));
+  const [error, setError] = useState("");
 
   async function save() {
     if (!name.trim()) return;
+    const parsed = parseHandlesDraft(handles);
+    if ("error" in parsed) {
+      setError(parsed.error);
+      return;
+    }
     await updatePerson(person.id!, {
       name: name.trim(),
       note: note.trim() || undefined,
+      handles: parsed.handles,
     });
     onClose();
   }
@@ -395,6 +429,8 @@ function EditPersonModal({
           onChange={(e) => setNote(e.target.value)}
         />
       </div>
+      <HandlesFields draft={handles} onChange={setHandles} />
+      {error && <p className="error" style={{ marginBottom: 12 }}>{error}</p>}
       <button type="button" className="btn primary block" onClick={save}>
         Save changes
       </button>

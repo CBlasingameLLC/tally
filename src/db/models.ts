@@ -9,10 +9,26 @@ export type InterestType = "none" | "simple" | "compound";
 export type DebtStatus = "open" | "settled" | "forgiven";
 export type ThemePref = "light" | "dark" | "system";
 
+/** Where someone can be paid. Public usernames and contact details only —
+ *  never account or card numbers. */
+export interface PayHandles {
+  /** Without the @. */
+  venmo?: string;
+  /** Cash App $cashtag, without the $. */
+  cashtag?: string;
+  /** Phone or email their Zelle is under, if it isn't `phone`. */
+  zelle?: string;
+  phone?: string;
+}
+
 export interface Person {
   id?: number;
   name: string;
   note?: string;
+  handles?: PayHandles;
+  /** Their own `Settings.myUid`, learned from the first link they send, so
+   *  later links from them are matched up automatically. */
+  remoteUid?: string;
   createdAt: number;
 }
 
@@ -35,6 +51,17 @@ export interface Debt {
   forgivenAt?: number;
   /** Set when status becomes "settled"; freezes the amount the same way. */
   settledAt?: number;
+  /** Set once both people have agreed to this debt — the id it goes by on both
+   *  phones. Debts without one are just this person's own notes. */
+  uid?: string;
+  /** Agreed pay-back-by date. */
+  dueDate?: number;
+  /** Agreed non-cash extra, e.g. "buys the next coffee". */
+  perk?: string;
+  /** For debts that came from a split receipt: which one, and this person's
+   *  share of each item. */
+  splitId?: number;
+  items?: { description: string; amountCents: number }[];
   createdAt: number;
 }
 
@@ -45,6 +72,12 @@ export interface Payment {
   date: number;
   note?: string;
   receiptId?: number;
+  /** The id this payment goes by on both phones, for agreed debts. */
+  uid?: string;
+  /** "pending": I say I sent it and they haven't confirmed. "unseen": they
+   *  looked and don't have it yet. Neither counts toward the balance. Absent
+   *  means it counts. */
+  status?: "pending" | "unseen";
   createdAt: number;
 }
 
@@ -53,6 +86,7 @@ export interface Receipt {
   debtId?: number;
   paymentId?: number;
   tripExpenseId?: number;
+  splitId?: number;
   imageBlob: Blob;
   ocrText?: string;
   extractedMerchant?: string;
@@ -134,6 +168,87 @@ export interface TripSettlement {
   createdAt: number;
 }
 
+// ---------- Deals (negotiating a debt before it exists) ----------
+//
+// A deal is a back-and-forth over terms between me and one other person. It
+// touches no balances until both sides agree, at which point it becomes an
+// ordinary Debt with the deal's uid on both phones.
+
+export interface DealTerms {
+  amountCents: number;
+  currency: string;
+  description?: string;
+  interestType: InterestType;
+  interestRate?: number;
+  compoundPeriodsPerYear?: number;
+  dueDate?: number;
+  /** Something other than money, e.g. "buys the next coffee". */
+  perk?: string;
+  /** Set when the deal is about a debt that already exists; otherwise the loan
+   *  starts the day it's agreed. */
+  startDate?: number;
+}
+
+export interface DealRound {
+  by: "me" | "them";
+  terms: DealTerms;
+  note?: string;
+  at: number;
+}
+
+/** "theirMove": waiting on their answer. "myMove": they're waiting on me. */
+export type DealStatus = "myMove" | "theirMove" | "agreed" | "declined";
+
+export interface Deal {
+  id?: number;
+  uid: string;
+  personId: number;
+  /** True when I'm the one owed money. */
+  iLend: boolean;
+  status: DealStatus;
+  /** Offers so far, oldest first. The last one is on the table. */
+  rounds: DealRound[];
+  /** Who ended it, once agreed or declined. */
+  closedBy?: "me" | "them";
+  closedAt?: number;
+  /** The debt it became, or the existing debt it's about. */
+  debtId?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+// ---------- Splits (one receipt, divided by who had what) ----------
+//
+// A split is a draft until everything on the receipt is claimed. Posting it
+// puts each person's share on their tab as a Debt.
+
+export interface SplitItem {
+  /** Stable across edits, so a friend's picks still land on the right item. */
+  id: string;
+  description: string;
+  amountCents: number;
+  participantIds: number[];
+}
+
+export interface Split {
+  id?: number;
+  uid: string;
+  title: string;
+  date: number;
+  currency: string;
+  paidByParticipantId: number;
+  /** Person ids, always including ME_ID. */
+  participantIds: number[];
+  items: SplitItem[];
+  taxCents: number;
+  tipCents: number;
+  discountCents: number;
+  /** Participants who have sent their own picks. */
+  pickedIds: number[];
+  status: "draft" | "posted";
+  createdAt: number;
+}
+
 export interface Reminder {
   id?: number;
   debtId: number;
@@ -162,5 +277,10 @@ export interface Settings {
   theme: ThemePref;
   defaultCurrency: string;
   disclaimerAckAt?: number;
+  /** This person's own identity in links they send. */
+  myUid?: string;
+  myName?: string;
+  /** Where friends can pay me; included in nudges. */
+  myHandles?: PayHandles;
   fxCache?: FxCache;
 }

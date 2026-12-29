@@ -12,6 +12,7 @@ import {
   type Recurrence,
 } from "../../lib/reminders";
 import { debtOutstandingCents } from "../../lib/debtMath";
+import { APP_NAME } from "../../lib/brand";
 import { formatMoney } from "../../lib/format";
 
 /** A reminder plus the debt/person it belongs to, for the cross-debt due list. */
@@ -71,7 +72,7 @@ async function buildNotificationText(
     debt.currency,
   );
   const verb = debt.direction === "iOwe" ? `You owe ${who}` : `${who} owes you`;
-  return { title: "Tally reminder", body: `${verb} ${amount}` };
+  return { title: `${APP_NAME} reminder`, body: `${verb} ${amount}` };
 }
 
 async function cancelNative(reminder: Reminder): Promise<void> {

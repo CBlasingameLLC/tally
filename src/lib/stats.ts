@@ -2,7 +2,12 @@
 // function here is a deterministic function of its inputs, mirroring the
 // convention in finance.ts and tripSplit.ts.
 
-import { debtOutstandingCents, paymentsTotalCents, type PaymentLike } from "./debtMath";
+import {
+  confirmedPayments,
+  debtOutstandingCents,
+  paymentsTotalCents,
+  type PaymentLike,
+} from "./debtMath";
 import { startOfDay } from "./reminders";
 import type { Debt } from "../db/models";
 
@@ -67,7 +72,11 @@ export interface DebtWithPayments {
  * stores as that day's midnight) and produce a misleading zigzag for events
  * that actually all happened the same day.
  */
-export function balanceHistory(entries: DebtWithPayments[]): BalancePoint[] {
+export function balanceHistory(allEntries: DebtWithPayments[]): BalancePoint[] {
+  const entries = allEntries.map(({ debt, payments }) => ({
+    debt,
+    payments: confirmedPayments(payments),
+  }));
   const checkpoints = new Set<number>();
   for (const { debt, payments } of entries) {
     checkpoints.add(startOfDay(debt.openedAt));

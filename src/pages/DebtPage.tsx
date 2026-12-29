@@ -9,7 +9,13 @@ import {
   updateDebt,
   useDebt,
 } from "../features/debts/api";
-import type { Debt, DebtDirection, InterestType } from "../db/models";
+import { db } from "../db/db";
+import type { Debt, DebtDirection, InterestType, Payment } from "../db/models";
+import { AgreementCard, PaymentShareSheet } from "../components/AgreementCard";
+import { NudgeSheet } from "../components/NudgeSheet";
+import { PaySheet } from "../components/PaySheet";
+import { addSharedPayment } from "../features/payments/shared";
+import { usePerson } from "../features/people/api";
 import {
   addPayment,
   deletePayment,
@@ -23,8 +29,9 @@ import {
   useRemindersForDebt,
 } from "../features/reminders/api";
 import { useSettings } from "../features/settings";
-import { CURRENCIES } from "./SettingsPage";
+import { CURRENCIES } from "../lib/currency";
 import {
+  confirmedPayments,
   debtInterestCents,
   debtOutstandingCents,
   paymentsTotalCents,
@@ -58,9 +65,13 @@ export function DebtPage() {
   const [addingPayment, setAddingPayment] = useState(false);
   const [showPlan, setShowPlan] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [nudging, setNudging] = useState(false);
+  const [telling, setTelling] = useState<Payment | null>(null);
+  const person = usePerson(debt?.personId);
 
   if (debtId === undefined) return null;
-  if (!debt || !payments) return null;
+  if (!debt || !payments || !person) return null;
 
   // Both freeze at the moment the debt was closed (see debtAsOf).
   const accrued = debtInterestCents(debt, payments);
@@ -68,14 +79,29 @@ export function DebtPage() {
   const paidTotal = paymentsTotalCents(payments);
   const forgiven = debt.status === "forgiven";
   const closed = debt.status !== "open";
-  const dirLabel =
-    debt.direction === "owedToMe" ? "They owe you" : "You owe them";
+  const firstName = person.name.split(/\s+/)[0];
+  const iOwe = debt.direction === "iOwe";
+  const dirLabel = iOwe ? `You owe ${firstName}` : `${firstName} owes you`;
+  const counted = confirmedPayments(payments);
+  // Terms agreed later can differ from what the receipt added up to.
+  const haggled =
+    debt.principalCents - (debt.items ?? []).reduce((sum, i) => sum + i.amountCents, 0);
 
   async function remove() {
     if (confirm("Delete this debt and its payments? This can't be undone.")) {
       await deleteDebt(debtId!);
       navigate(-1);
     }
+  }
+
+  /** Save a payment; on an agreed debt, follow up by telling the other person. */
+  async function recordPayment(amountCents: number, date: number, note?: string) {
+    if (!debt!.uid) {
+      await addPayment(debtId!, amountCents, date, note);
+      return;
+    }
+    const id = await addSharedPayment(debt!, amountCents, date, note);
+    setTelling((await db.payments.get(id)) ?? null);
   }
 
   async function toggleSettled() {
@@ -129,9 +155,33 @@ export function DebtPage() {
           )}
         </section>
 
+        {!closed && outstanding > 0 && (
+          <button
+            className="btn primary block"
+            onClick={() => (iOwe ? setPaying(true) : setNudging(true))}
+          >
+            {iOwe ? `Pay ${firstName}` : `Nudge ${firstName}`}
+          </button>
+        )}
+
+        <AgreementCard debt={debt} payments={payments} name={firstName} />
+
         <section className="card">
           <div className="section-title">Breakdown</div>
-          <BreakdownRow label="Principal" value={formatMoney(debt.principalCents, currency)} />
+          {debt.items?.map((item, i) => (
+            <BreakdownRow
+              key={i}
+              label={item.description}
+              value={formatMoney(item.amountCents, currency)}
+            />
+          ))}
+          {debt.items && haggled !== 0 && (
+            <BreakdownRow
+              label={haggled < 0 ? "Haggled off" : "Haggled on"}
+              value={`${haggled < 0 ? "−" : "+"} ${formatMoney(Math.abs(haggled), currency)}`}
+            />
+          )}
+          <BreakdownRow label={debt.items ? "Total share" : "Principal"} value={formatMoney(debt.principalCents, currency)} />
           {debt.interestType !== "none" && (
             <BreakdownRow
               label={`Interest (${debt.interestType}, ${formatPercent(debt.interestRate ?? 0)}/yr)`}
@@ -168,9 +218,9 @@ export function DebtPage() {
         <RemindersCard debtId={debtId} />
 
         <div className="section-title">Payments</div>
-        {payments.length > 0 ? (
+        {counted.length > 0 ? (
           <div className="list">
-            {payments.map((p) => (
+            {counted.map((p) => (
               <div className="row" key={p.id}>
                 <span className="grow">
                   <span className="title">{formatMoney(p.amountCents, currency)}</span>
@@ -198,7 +248,7 @@ export function DebtPage() {
 
         {!closed && (
           <button
-            className="btn primary block"
+            className="btn block"
             onClick={() => setAddingPayment(true)}
           >
             + Record a payment
@@ -219,10 +269,41 @@ export function DebtPage() {
 
       {addingPayment && (
         <AddPaymentModal
-          debtId={debtId}
           outstandingCents={outstanding}
           currency={currency}
+          onSave={recordPayment}
           onClose={() => setAddingPayment(false)}
+        />
+      )}
+      {paying && (
+        <PaySheet
+          person={person}
+          outstandingCents={outstanding}
+          currency={currency}
+          description={debt.description}
+          needsConfirmation={debt.uid !== undefined}
+          onPaid={async (amountCents, note) => {
+            await recordPayment(amountCents, Date.now(), note);
+            setPaying(false);
+          }}
+          onClose={() => setPaying(false)}
+        />
+      )}
+      {nudging && (
+        <NudgeSheet
+          name={person.name}
+          amountCents={outstanding}
+          currency={currency}
+          description={debt.description}
+          onClose={() => setNudging(false)}
+        />
+      )}
+      {telling && (
+        <PaymentShareSheet
+          debt={debt}
+          payment={telling}
+          name={firstName}
+          onClose={() => setTelling(null)}
         />
       )}
       {showPlan && (
@@ -296,6 +377,11 @@ function EditDebtModal({ debt, onClose }: { debt: Debt; onClose: () => void }) {
 
   return (
     <Modal title="Edit debt" onClose={onClose}>
+      {debt.uid && (
+        <p className="hint" style={{ marginBottom: 14 }}>
+          You two agreed to this. Changes here only affect your copy.
+        </p>
+      )}
       <div className="field">
         <label>Direction</label>
         <div className="segmented">
@@ -658,14 +744,14 @@ function BreakdownRow({ label, value }: { label: string; value: string }) {
 }
 
 function AddPaymentModal({
-  debtId,
   outstandingCents,
   currency,
+  onSave,
   onClose,
 }: {
-  debtId: number;
   outstandingCents: number;
   currency: string;
+  onSave: (amountCents: number, date: number, note?: string) => Promise<void>;
   onClose: () => void;
 }) {
   const [amount, setAmount] = useState("");
@@ -679,7 +765,7 @@ function AddPaymentModal({
       setError("Enter an amount greater than zero.");
       return;
     }
-    await addPayment(debtId, cents, fromDateInputValue(date), note);
+    await onSave(cents, fromDateInputValue(date), note);
     onClose();
   }
 

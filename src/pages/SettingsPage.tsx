@@ -2,16 +2,21 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Header } from "../components/Header";
 import { DISCLAIMER_TEXT } from "../components/Disclaimer";
+import {
+  HandlesFields,
+  parseHandlesDraft,
+  toHandlesDraft,
+} from "../components/HandlesFields";
+import { saveMyName } from "../features/identity";
 import { applyTheme, updateSettings, useSettings } from "../features/settings";
 import { cancelAllNativeReminders, syncAllNativeReminders } from "../features/reminders/api";
+import { CURRENCIES } from "../lib/currency";
 import { downloadBackup, restoreBackup } from "../lib/export";
 import {
   requestWebNotificationPermission,
   webNotificationPermission,
 } from "../lib/platform";
-import type { ThemePref } from "../db/models";
-
-export const CURRENCIES = ["USD", "EUR", "GBP", "CAD", "AUD", "JPY", "MXN", "INR"];
+import type { Settings, ThemePref } from "../db/models";
 
 export function SettingsPage() {
   const settings = useSettings();
@@ -73,6 +78,8 @@ export function SettingsPage() {
             ))}
           </div>
         </section>
+
+        {settings && <AboutYouCard settings={settings} />}
 
         <section className="card">
           <div className="section-title">Default currency</div>
@@ -165,5 +172,50 @@ export function SettingsPage() {
         </section>
       </main>
     </div>
+  );
+}
+
+/** Your name on links you send, and where friends can pay you. */
+function AboutYouCard({ settings }: { settings: Settings }) {
+  const [name, setName] = useState(settings.myName ?? "");
+  const [draft, setDraft] = useState(() => toHandlesDraft(settings.myHandles));
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setSaved(false);
+    const parsed = parseHandlesDraft(draft);
+    if ("error" in parsed) {
+      setError(parsed.error);
+      return;
+    }
+    setError("");
+    if (name.trim()) await saveMyName(name);
+    await updateSettings({ myHandles: parsed.handles });
+    setSaved(true);
+  }
+
+  return (
+    <form className="card" onSubmit={save}>
+      <div className="section-title">You</div>
+      <div className="field">
+        <label htmlFor="settings-name">Name</label>
+        <input
+          id="settings-name"
+          maxLength={60}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="What friends call you"
+        />
+      </div>
+      <HandlesFields draft={draft} onChange={setDraft} />
+      <p className="hint" style={{ marginBottom: 12 }}>
+        Added to your nudges so friends can pay you in one tap. Kept on this device until you
+        send one.
+      </p>
+      {error && <p className="error" style={{ marginBottom: 12 }}>{error}</p>}
+      <button className="btn block">{saved ? "Saved ✓" : "Save"}</button>
+    </form>
   );
 }

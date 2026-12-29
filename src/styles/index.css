@@ -522,6 +522,146 @@ button {
   color: var(--muted);
 }
 
+/* ---------- Action menu + button rows ---------- */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.btn-row {
+  display: flex;
+  gap: 10px;
+}
+.btn-row > .btn {
+  flex: 1;
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+a.btn {
+  display: inline-block;
+  text-align: center;
+}
+a.btn.block,
+a.btn.link-btn {
+  display: block;
+}
+.btn.ghost.danger {
+  color: var(--negative);
+}
+.message-link {
+  color: var(--accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.error {
+  color: var(--negative);
+  margin: 0;
+}
+.hint {
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.45;
+  margin: 0;
+}
+.message-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--surface-2);
+  border-radius: 16px 16px 4px 16px;
+  padding: 12px 14px;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+/* ---------- Deals: a negotiation reads like a text thread ---------- */
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bubble {
+  max-width: 85%;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.bubble.them {
+  align-self: flex-start;
+  border-bottom-left-radius: 4px;
+}
+.bubble.me {
+  align-self: flex-end;
+  border-bottom-right-radius: 4px;
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-contrast);
+}
+.bubble .who {
+  font-size: 0.75rem;
+  font-weight: 700;
+  opacity: 0.75;
+}
+.bubble ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 600;
+}
+.bubble .note {
+  margin: 6px 0 0;
+}
+
+/* ---------- Picking items off a receipt ---------- */
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pick[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.pick .tick {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1.5px solid var(--muted);
+  font-size: 0.8rem;
+}
+.pick[aria-pressed="true"] .tick {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+.line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+}
+.line > :last-child {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* ---------- Modal ---------- */
 .modal-backdrop {
   position: fixed;
@@ -541,9 +681,16 @@ button {
   max-height: 90dvh;
   overflow-y: auto;
 }
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  margin-bottom: 12px;
+}
 .modal h2 {
   font-size: 1.15rem;
-  margin-bottom: 16px;
 }
 @media (min-width: 640px) {
   .modal-backdrop {
@@ -552,4 +699,21 @@ button {
   .modal {
     border-radius: 20px;
   }
+}
+
+/* ---------- Split receipt ---------- */
+.split-item {
+  padding: 10px 0 12px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.receipt-photo {
+  width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+.chip:disabled {
+  cursor: default;
 }

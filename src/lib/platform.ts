@@ -85,3 +85,33 @@ export async function requestPersistentStorage(): Promise<void> {
     // Unsupported — backups still cover the user.
   }
 }
+
+export type ShareResult = "shared" | "copied" | "cancelled" | "failed";
+
+/** Copy text to the clipboard. Resolves to whether it worked. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function canShare(): boolean {
+  return typeof navigator !== "undefined" && typeof navigator.share === "function";
+}
+
+/** Open the system share sheet with some text, or copy it where there isn't
+ *  one. The user picks who it goes to and sends it themselves. */
+export async function shareText(text: string): Promise<ShareResult> {
+  if (canShare()) {
+    try {
+      await navigator.share({ text });
+      return "shared";
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return "cancelled";
+    }
+  }
+  return (await copyText(text)) ? "copied" : "failed";
+}

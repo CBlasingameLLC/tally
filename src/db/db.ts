@@ -1,11 +1,13 @@
 import Dexie, { type Table } from "dexie";
 import type {
+  Deal,
   Debt,
   Payment,
   Person,
   Receipt,
   Reminder,
   Settings,
+  Split,
   Trip,
   TripExpense,
   TripSettlement,
@@ -24,6 +26,8 @@ export class TallyDB extends Dexie {
   trips!: Table<Trip, number>;
   tripExpenses!: Table<TripExpense, number>;
   tripSettlements!: Table<TripSettlement, number>;
+  deals!: Table<Deal, number>;
+  splits!: Table<Split, number>;
 
   constructor() {
     super("tally");
@@ -83,6 +87,16 @@ export class TallyDB extends Dexie {
           )
           .delete();
       });
+    // v4 adds what two phones need to talk about the same thing: shared ids on
+    // debts and payments, negotiated deals, and split receipts. Additive.
+    this.version(4).stores({
+      people: "++id, name, createdAt, remoteUid",
+      debts: "++id, uid, personId, splitId, status, openedAt",
+      payments: "++id, uid, debtId, date",
+      receipts: "++id, debtId, paymentId, tripExpenseId, splitId",
+      deals: "++id, &uid, personId, debtId, status",
+      splits: "++id, &uid, status, createdAt",
+    });
   }
 }
 

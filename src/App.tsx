@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Route, Routes, useLocation } from "react-router-dom";
 import { Home } from "./pages/Home";
 import { PersonPage } from "./pages/PersonPage";
 import { DebtPage } from "./pages/DebtPage";
@@ -8,7 +8,12 @@ import { TripDetailPage } from "./pages/TripDetailPage";
 import { StatsPage } from "./pages/StatsPage";
 import { CurrencyPage } from "./pages/CurrencyPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { DealPage } from "./pages/DealPage";
+import { NewDealPage } from "./pages/NewDealPage";
+import { OpenPage } from "./pages/OpenPage";
+import { SplitPage } from "./pages/SplitPage";
 import { Modal } from "./components/Modal";
+import { APP_NAME } from "./lib/brand";
 import { DISCLAIMER_TEXT } from "./components/Disclaimer";
 import {
   applyTheme,
@@ -43,7 +48,7 @@ export default function App() {
     dueReminders().then((due) => {
       if (due.length === 0) return;
       showWebNotification(
-        "Tally",
+        APP_NAME,
         due.length === 1
           ? "You have a payment reminder due."
           : `You have ${due.length} payment reminders due.`,
@@ -52,7 +57,9 @@ export default function App() {
   }, []);
 
   // First-run gate: acknowledge the "not a lender / not advice" notice once.
-  const needsAck = settings != null && settings.disclaimerAckAt == null;
+  // Not on a link from a friend: they may only be here to pick their tacos.
+  const openingLink = useLocation().pathname.startsWith("/open/");
+  const needsAck = settings != null && settings.disclaimerAckAt == null && !openingLink;
 
   return (
     <>
@@ -65,15 +72,20 @@ export default function App() {
         <Route path="/stats" element={<StatsPage />} />
         <Route path="/currency" element={<CurrencyPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/deal/new" element={<NewDealPage />} />
+        <Route path="/deal/:id" element={<DealPage />} />
+        <Route path="/split/:id" element={<SplitPage />} />
+        <Route path="/open/:code" element={<OpenPage />} />
       </Routes>
 
       {needsAck && (
-        <Modal title="Welcome to Tally" onClose={() => {}}>
+        <Modal title={`Welcome to ${APP_NAME}`}>
           <p className="muted" style={{ marginTop: 0 }}>
             {DISCLAIMER_TEXT}
           </p>
           <p className="muted">
-            Everything you enter stays on this device. Nothing is uploaded.
+            Everything you enter stays on this device. The only things that leave
+            are the ones you send to a friend yourself.
           </p>
           <button
             className="btn primary block"

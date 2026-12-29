@@ -64,9 +64,10 @@ export async function setDebtStatus(
 export async function deleteDebts(ids: number[]): Promise<void> {
   if (ids.length === 0) return;
   await removeRemindersForDebts(ids);
-  await db.transaction("rw", db.debts, db.payments, db.receipts, async () => {
+  await db.transaction("rw", [db.debts, db.payments, db.receipts, db.deals], async () => {
     await db.payments.where("debtId").anyOf(ids).delete();
     await db.receipts.where("debtId").anyOf(ids).delete();
+    await db.deals.where("debtId").anyOf(ids).delete();
     await db.debts.bulkDelete(ids);
   });
 }

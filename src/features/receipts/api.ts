@@ -7,6 +7,7 @@ export interface NewReceiptInput {
   debtId?: number;
   paymentId?: number;
   tripExpenseId?: number;
+  splitId?: number;
   imageBlob: Blob;
   extracted?: ExtractedReceipt;
 }
@@ -21,10 +22,14 @@ export async function addReceipt(input: NewReceiptInput): Promise<number> {
     if (input.tripExpenseId !== undefined) {
       await db.receipts.where("tripExpenseId").equals(input.tripExpenseId).delete();
     }
+    if (input.splitId !== undefined) {
+      await db.receipts.where("splitId").equals(input.splitId).delete();
+    }
     return db.receipts.add({
       debtId: input.debtId,
       paymentId: input.paymentId,
       tripExpenseId: input.tripExpenseId,
+      splitId: input.splitId,
       imageBlob: input.imageBlob,
       ocrText: input.extracted?.rawText,
       extractedMerchant: input.extracted?.merchant,
@@ -56,6 +61,16 @@ export function useReceiptForTripExpense(
         ? undefined
         : db.receipts.where("tripExpenseId").equals(tripExpenseId).first(),
     [tripExpenseId],
+  );
+}
+
+export function useReceiptForSplit(splitId: number | undefined): Receipt | undefined {
+  return useLiveQuery(
+    () =>
+      splitId === undefined
+        ? undefined
+        : db.receipts.where("splitId").equals(splitId).first(),
+    [splitId],
   );
 }
 

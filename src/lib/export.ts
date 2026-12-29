@@ -3,13 +3,16 @@
 // including receipt photos (as base64, since JSON can't hold binary).
 
 import { db } from "../db/db";
+import { APP_NAME } from "./brand";
 import type {
+  Deal,
   Debt,
   Payment,
   Person,
   Receipt,
   Reminder,
   Settings,
+  Split,
   Trip,
   TripExpense,
   TripSettlement,
@@ -35,8 +38,10 @@ export interface TallyBackup {
   trips: Trip[];
   tripExpenses: TripExpense[];
   tripSettlements: TripSettlement[];
-  /** Absent in backups made before version 3. */
+  /** This and below: absent in backups made before version 3. */
   receipts?: BackupReceipt[];
+  deals?: Deal[];
+  splits?: Split[];
 }
 
 async function encodeReceipt({ imageBlob, ...rest }: Receipt): Promise<BackupReceipt> {
@@ -55,7 +60,7 @@ function decodeReceipt({ imageType, imageBase64, ...rest }: BackupReceipt): Rece
 }
 
 export async function buildBackup(): Promise<TallyBackup> {
-  const [people, debts, payments, reminders, settings, trips, tripExpenses, tripSettlements, receipts] =
+  const [people, debts, payments, reminders, settings, trips, tripExpenses, tripSettlements, receipts, deals, splits] =
     await Promise.all([
       db.people.toArray(),
       db.debts.toArray(),
@@ -66,6 +71,8 @@ export async function buildBackup(): Promise<TallyBackup> {
       db.tripExpenses.toArray(),
       db.tripSettlements.toArray(),
       db.receipts.toArray(),
+      db.deals.toArray(),
+      db.splits.toArray(),
     ]);
   return {
     format: "tally-backup",
@@ -80,6 +87,8 @@ export async function buildBackup(): Promise<TallyBackup> {
     tripExpenses,
     tripSettlements,
     receipts: await Promise.all(receipts.map(encodeReceipt)),
+    deals,
+    splits,
   };
 }
 
@@ -114,10 +123,10 @@ function isBackup(value: unknown): value is TallyBackup {
 export async function restoreBackup(json: string): Promise<void> {
   const parsed: unknown = JSON.parse(json);
   if (!isBackup(parsed)) {
-    throw new Error("This file isn't a Tally backup.");
+    throw new Error(`This file isn't a ${APP_NAME} backup.`);
   }
   if (parsed.version > BACKUP_VERSION) {
-    throw new Error("This backup is from a newer version of Tally. Update the app first.");
+    throw new Error(`This backup is from a newer version of ${APP_NAME}. Update the app first.`);
   }
   // Decoded before the transaction opens so a damaged photo can't leave the
   // database half replaced.
@@ -134,6 +143,8 @@ export async function restoreBackup(json: string): Promise<void> {
       db.tripExpenses,
       db.tripSettlements,
       db.receipts,
+      db.deals,
+      db.splits,
     ],
     async () => {
       await Promise.all([
@@ -148,6 +159,8 @@ export async function restoreBackup(json: string): Promise<void> {
         // Always cleared, even for a backup with no photos: the old ones would
         // otherwise attach themselves to whichever restored debt reuses their id.
         db.receipts.clear(),
+        db.deals.clear(),
+        db.splits.clear(),
       ]);
       await db.people.bulkAdd(parsed.people ?? []);
       await db.debts.bulkAdd(parsed.debts ?? []);
@@ -162,6 +175,8 @@ export async function restoreBackup(json: string): Promise<void> {
       await db.tripExpenses.bulkAdd(parsed.tripExpenses ?? []);
       await db.tripSettlements.bulkAdd(parsed.tripSettlements ?? []);
       await db.receipts.bulkAdd(receipts);
+      await db.deals.bulkAdd(parsed.deals ?? []);
+      await db.splits.bulkAdd(parsed.splits ?? []);
     },
   );
 }

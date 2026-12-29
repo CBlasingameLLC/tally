@@ -24,28 +24,46 @@ async function outstandingFor(debtId: number): Promise<number | undefined> {
   return debtOutstandingCents(debt, payments);
 }
 
-/** Record a payment. Paying a debt off exactly settles it, so it stops
- *  accruing interest and drops out of the live balances on its own. */
-export async function addPayment(
-  debtId: number,
-  amountCents: number,
-  date: number,
-  note?: string,
-): Promise<number> {
-  const id = await db.payments.add({
-    debtId,
-    amountCents,
-    date,
-    note: note?.trim() || undefined,
-    createdAt: Date.now(),
-  });
+/** Settle an open debt that's now paid exactly in full; otherwise just refresh
+ *  its reminders with the new amount. */
+async function afterPaymentChange(debtId: number): Promise<void> {
   const debt = await db.debts.get(debtId);
   if (debt?.status === "open" && (await outstandingFor(debtId)) === 0) {
     await setDebtStatus(debtId, "settled");
   } else {
     await syncNativeReminders(debtId);
   }
+}
+
+/** Record a payment. Paying a debt off exactly settles it, so it stops
+ *  accruing interest and drops out of the live balances on its own. Pass
+ *  `pending` for one the other person still has to confirm. */
+export async function addPayment(
+  debtId: number,
+  amountCents: number,
+  date: number,
+  note?: string,
+  shared: { uid?: string; pending?: boolean } = {},
+): Promise<number> {
+  const id = await db.payments.add({
+    debtId,
+    amountCents,
+    date,
+    note: note?.trim() || undefined,
+    uid: shared.uid,
+    status: shared.pending ? "pending" : undefined,
+    createdAt: Date.now(),
+  });
+  await afterPaymentChange(debtId);
   return id;
+}
+
+/** Count a pending payment: the other person has it. */
+export async function confirmPayment(id: number): Promise<void> {
+  const payment = await db.payments.get(id);
+  if (!payment?.status) return;
+  await db.payments.update(id, { status: undefined });
+  await afterPaymentChange(payment.debtId);
 }
 
 /** Delete a payment. If it's what had paid the debt off, the debt reopens; a

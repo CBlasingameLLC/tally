@@ -2,15 +2,16 @@ import { useEffect, type ReactNode } from "react";
 
 interface ModalProps {
   title: string;
-  onClose: () => void;
+  /** Leave out for a modal that has to be answered. */
+  onClose?: () => void;
   children: ReactNode;
 }
 
-/** Bottom-sheet modal. Closes on backdrop click and Escape. */
+/** Bottom-sheet modal. Closes with its ✕, a backdrop click, or Escape. */
 export function Modal({ title, onClose, children }: ModalProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onClose?.();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -25,7 +26,14 @@ export function Modal({ title, onClose, children }: ModalProps) {
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
       >
-        <h2>{title}</h2>
+        <div className="modal-head">
+          <h2>{title}</h2>
+          {onClose && (
+            <button type="button" className="btn ghost" aria-label="Close" onClick={onClose}>
+              ✕
+            </button>
+          )}
+        </div>
         {children}
       </div>
     </div>

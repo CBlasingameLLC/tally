@@ -2,7 +2,9 @@
 
 A private, on-device tracker for money you've lent to — or borrowed from —
 friends. Log personal loans, keep running balances, calculate interest and
-payment plans, and (soon) scan receipts to speed up entry.
+payment plans, split receipts, and haggle over the terms. Friends can agree to a
+debt, confirm a payment, or pick their items from a receipt through links you
+text each other, with no server in between.
 
 Built as a **PWA first**, structured to wrap with **Capacitor** for the iOS App
 Store and Google Play later.
@@ -11,8 +13,9 @@ Store and Google Play later.
 
 - **The app never moves money.** It's a ledger, not a payments app.
 - **All data stays on your device** (IndexedDB). No accounts, no backend, no
-  analytics. Backup/restore via JSON export is the only way data leaves the
-  phone — and only when *you* export it.
+  analytics. Data leaves the phone only when *you* send it: a backup you
+  export, or a link you text to a friend. The link itself carries the
+  details, so anyone who has it can read them.
 - **One narrow, opt-in network exception:** the Currency Calculator can fetch
   a live exchange rate, but only when you tap "Fetch today's rate" — never
   automatically or in the background. That request sends nothing but a
@@ -27,7 +30,7 @@ Store and Google Play later.
 - Vite + React + TypeScript
 - Dexie.js over IndexedDB (local storage)
 - vite-plugin-pwa (installable, offline)
-- Vitest (unit tests for the finance math)
+- Vitest (unit tests, plus two-phone tests over an in-memory database)
 - Capacitor (added in the store/"wrap" phase)
 
 Money is stored everywhere as **integer cents**; interest rates are annual
@@ -38,10 +41,21 @@ decimals (`0.05` = 5%/yr).
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm run test     # finance unit tests
+npm run test     # unit and two-phone tests
 npm run build    # type-check + production build
 npm run preview  # serve the production build
 ```
+
+### Links to friends
+
+A web build links to its own address. For a native build, set the address of a
+hosted copy so friends without the app can open links:
+
+```bash
+VITE_SHARE_URL=https://example.com npm run build
+```
+
+Without it, messages carry a code to paste into the app instead.
 
 ## Roadmap
 
@@ -89,6 +103,12 @@ npm run preview  # serve the production build
   page / a collapsed-by-default section) and the whole app got a tighter,
   denser spacing pass; the PWA icon's glyph — previously a few percent off
   center in its own canvas — is now pixel-verified centered.
+- **Phase 10 — Deals and sharing** ✅ make an offer, counter it, throw in the
+  dishes, and it only becomes a debt once you both agree; on an agreed debt a
+  payment clears on both phones after the person who's owed confirms it; split
+  a receipt by letting friends tap what they had from a link, no app needed;
+  nudges in three tones; one-tap Venmo, Cash App, Apple Cash and Zelle
+  shortcuts. Also fixes interest on partly repaid loans.
 - **Phase 5 — Capacitor wrap** iOS + Android projects, native plugins, store
   metadata.
 
@@ -97,7 +117,8 @@ notes on regular debts.
 
 See the project structure under `src/`: `db/` (models + Dexie), `lib/`
 (`finance`, `format`, `export`, `platform`, `ocr`, `reminders`, `tripSplit`,
-`stats`, `currency`), `features/` (people, debts, payments, receipts,
-reminders, trips, stats, balances, settings), `pages/` (including the
+`stats`, `currency`, `debtMath`, `messages`, `deal`, `split`, `payLinks`,
+`nudge`), `features/` (people, debts, payments, receipts, reminders, trips,
+deals, splits, identity, stats, balances, settings), `pages/` (including the
 Currency Calculator and the standalone Stats page), and `components/`
 (including `BalanceChart`, `StatGrid`).

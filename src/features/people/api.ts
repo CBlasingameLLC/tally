@@ -2,6 +2,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../../db/db";
 import type { Person } from "../../db/models";
 import { deleteDebts } from "../debts/api";
+import { removeFromDraftSplits } from "../splits/api";
 import { hasTripActivity, removeTripParticipant } from "../trips/api";
 
 export function usePeople(): Person[] | undefined {
@@ -31,21 +32,29 @@ export async function updatePerson(
 }
 
 /** Delete a person and everything attached to them. Throws if they're still
- *  part of a group's expenses or settlements — removing them would leave the
- *  other members' balances pointing at nobody. */
+ *  part of a group's expenses or settlements, or a posted receipt — removing
+ *  them would leave everyone else's share pointing at nobody. */
 export async function deletePerson(id: number): Promise<void> {
   const trips = await db.trips.where("participantIds").equals(id).toArray();
   const blocking: string[] = [];
   for (const trip of trips) {
     if (await hasTripActivity(trip.id!, id)) blocking.push(`"${trip.name}"`);
   }
+  const posted = await db.splits
+    .where("status")
+    .equals("posted")
+    .filter((s) => s.participantIds.includes(id))
+    .toArray();
+  for (const split of posted) blocking.push(`"${split.title}"`);
   if (blocking.length > 0) {
     throw new Error(
-      `They're part of the math in ${blocking.join(", ")}. Delete their expenses there (or the whole group) first.`,
+      `They're part of the math in ${blocking.join(", ")}. Delete that first.`,
     );
   }
 
   await deleteDebts(await db.debts.where("personId").equals(id).primaryKeys());
   for (const trip of trips) await removeTripParticipant(trip.id!, id);
+  await db.deals.where("personId").equals(id).delete();
+  await removeFromDraftSplits(id);
   await db.people.delete(id);
 }
