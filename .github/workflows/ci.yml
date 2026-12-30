@@ -46,8 +46,10 @@ jobs:
         working-directory: native
       - run: npm run sync
         working-directory: native
-      # Opens the app, then the extension inside the real Messages app.
+      # Opens the app, then the extension inside the real Messages app. Messages'
+      # first launch can take longer than a test will wait, so do it now.
       - run: |
+          xcrun simctl launch "$phone" com.apple.MobileSMS
           xcodebuild test -project native/ios/App/App.xcodeproj -scheme App -destination "id=$phone" \
             -derivedDataPath build -resultBundlePath result.xcresult
       - if: always()

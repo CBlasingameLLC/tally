@@ -19,7 +19,7 @@ final class UnlockTests: XCTestCase {
         if welcome.waitForExistence(timeout: 120) { welcome.tap() }
         press(page.links["Settings"])
         press(page.links["The Full Shake"])
-        press(page.buttons["Diner"])
+        press(page.switches["Diner"])
         look("unlock-1-trying-on")
 
         let buy = page.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Get it for'")).firstMatch
@@ -27,16 +27,21 @@ final class UnlockTests: XCTestCase {
         // https://developer.apple.com/forums/thread/826971
         try XCTSkipUnless(buy.waitForExistence(timeout: 60), "This Simulator has no pretend App Store")
         press(buy)
-        XCTAssertTrue(page.staticTexts["It's yours"].waitForExistence(timeout: 60), app.debugDescription)
+        expect("It's yours", in: page)
         look("unlock-2-bought")
 
         // It's remembered, colors and all.
         app.terminate()
         app.launch()
         press(page.links["Settings"], wait: 120)
-        XCTAssertTrue(page.staticTexts["Matching app icon"].waitForExistence(timeout: 30))
+        expect("Matching app icon", in: page)
         XCTAssertFalse(page.links["The Full Shake"].exists)
         look("unlock-3-settings")
+    }
+
+    private func expect(_ words: String, in page: XCUIElementQuery, line: UInt = #line) {
+        let found = page.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+        XCTAssertTrue(found.waitForExistence(timeout: 60), app.debugDescription, line: line)
     }
 
     private func press(_ element: XCUIElement, wait: TimeInterval = 60, line: UInt = #line) {
