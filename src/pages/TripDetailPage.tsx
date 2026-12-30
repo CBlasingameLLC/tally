@@ -51,6 +51,7 @@ import {
   type TripExpenseSplit,
 } from "../db/models";
 import { smooth } from "../lib/smooth";
+import { Arrow, FoldBody } from "../components/Fold";
 import { Segmented } from "../components/Segmented";
 import { feel } from "../lib/feel";
 import { deleteAction, SwipeRow } from "../components/SwipeRow";
@@ -397,9 +398,10 @@ function ExpenseRow({
             <button
               className="btn ghost"
               aria-label="Toggle item breakdown"
+              aria-expanded={showItems}
               onClick={() => setShowItems((s) => !s)}
             >
-              {showItems ? "▴" : "▾"}
+              <Arrow open={showItems} />
             </button>
           )}
           <button className="btn ghost" aria-label="Edit expense" onClick={onEdit}>
@@ -415,9 +417,9 @@ function ExpenseRow({
           </button>
         </div>
       </SwipeRow>
-      {showItems && expense.items && (
+      <FoldBody open={showItems}>
         <div className="card" style={{ marginTop: 6, padding: 12 }}>
-          {expense.items.map((item, i) => (
+          {(expense.items ?? []).map((item, i) => (
             <div
               key={i}
               style={{
@@ -457,7 +459,7 @@ function ExpenseRow({
             </div>
           )}
         </div>
-      )}
+      </FoldBody>
     </div>
   );
 }

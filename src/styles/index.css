@@ -474,6 +474,53 @@ button.row:active,
 .tug:active {
   transform: translateY(2px) scale(0.985);
 }
+/* A row with more than one thing to press sinks when you press its words. */
+.row:has(> a.grow:active) {
+  transform: translateY(2px) scale(0.985);
+}
+.row:has(> a.grow) {
+  transition: transform 340ms var(--spring);
+}
+/* A line that opens, and a plain link: no key to press, so they dim. */
+.fold {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: opacity 200ms ease-out;
+}
+.fold .grow {
+  flex: 1;
+}
+.fold:active,
+a:not([class]):active {
+  opacity: 0.55;
+}
+.fold-body {
+  overflow: hidden;
+}
+.arrow {
+  display: inline-block;
+  color: var(--muted);
+  transition: transform 300ms var(--spring);
+}
+.arrow.up {
+  transform: rotate(180deg);
+}
+select {
+  transition: transform 340ms var(--spring);
+}
+select:active {
+  transform: scale(0.97);
+}
 /* The words sit on the face of the key, not in the middle of key and lip. */
 .btn {
   padding-bottom: 18px;

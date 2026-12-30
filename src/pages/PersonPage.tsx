@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import Fold from "../components/Fold";
 import { AddFavorModal, FavorsCard } from "../components/FavorsCard";
 import { Header } from "../components/Header";
 import { balanceTone, Hero, toneClass } from "../components/Hero";
@@ -110,39 +111,25 @@ function TripBreakdownRow({
   personId: number;
   contribution: TripContribution;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [opened, setOpened] = useState(false);
   const options = useParticipantOptions();
   const activity = useTripActivityForParticipant(
-    expanded ? contribution.tripId : undefined,
+    opened ? contribution.tripId : undefined,
     personId,
   );
 
   return (
     <div style={{ padding: "6px 0" }}>
-      <button
-        type="button"
-        onClick={() => setExpanded((e) => !e)}
-        style={{
-          display: "flex",
-          width: "100%",
-          justifyContent: "space-between",
-          background: "none",
-          border: "none",
-          padding: 0,
-          font: "inherit",
-          color: "inherit",
-          cursor: "pointer",
-        }}
+      <Fold
+        onOpen={() => setOpened(true)}
+        label={<span className="muted">{contribution.tripName}</span>}
+        aside={
+          <span style={{ fontVariantNumeric: "tabular-nums" }}>
+            {formatMoney(Math.abs(contribution.netCents), contribution.currency)}
+          </span>
+        }
       >
-        <span className="muted">
-          {contribution.tripName} {expanded ? "▴" : "▾"}
-        </span>
-        <span style={{ fontVariantNumeric: "tabular-nums" }}>
-          {formatMoney(Math.abs(contribution.netCents), contribution.currency)}
-        </span>
-      </button>
-      {expanded && (
-        <div style={{ marginTop: 6, paddingLeft: 4 }}>
+        <div style={{ paddingTop: 6, paddingLeft: 4 }}>
           {!activity || (activity.expenses.length === 0 && activity.settlements.length === 0) ? (
             <p className="muted" style={{ fontSize: "0.8rem" }}>
               {activity ? "No activity yet." : "Loading…"}
@@ -201,7 +188,7 @@ function TripBreakdownRow({
             Open group →
           </Link>
         </div>
-      )}
+      </Fold>
     </div>
   );
 }
@@ -220,7 +207,6 @@ export function PersonPage() {
   const navigate = useNavigate();
   const [sheet, setSheet] = useState<"choose" | "debt" | "favor" | "repeat" | null>(null);
   const [editing, setEditing] = useState(false);
-  const [statsOpen, setStatsOpen] = useState(false);
   const [nudging, setNudging] = useState(false);
   const primaryNet = nets?.[0]?.netCents ?? 0;
   const extraNets = nets?.slice(1) ?? [];
@@ -356,29 +342,13 @@ export function PersonPage() {
 
         {stats && (
           <section className="card">
-            <button
-              type="button"
-              onClick={() => setStatsOpen((o) => !o)}
-              style={{
-                display: "flex",
-                width: "100%",
-                justifyContent: "space-between",
-                alignItems: "center",
-                background: "none",
-                border: "none",
-                padding: 0,
-                font: "inherit",
-                color: "inherit",
-                cursor: "pointer",
-              }}
+            <Fold
+              label={
+                <span className="section-title" style={{ margin: 0 }}>
+                  Stats
+                </span>
+              }
             >
-              <span className="section-title" style={{ margin: 0 }}>
-                Stats
-              </span>
-              <span className="muted">{statsOpen ? "▴" : "▾"}</span>
-            </button>
-            {statsOpen && (
-              <>
                 <div style={{ marginTop: 10 }}>
                   <StatGrid totals={stats.totals} currency={stats.currency} />
                 </div>
@@ -393,8 +363,7 @@ export function PersonPage() {
                     ledger but not included here yet.
                   </p>
                 )}
-              </>
-            )}
+            </Fold>
           </section>
         )}
 

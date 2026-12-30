@@ -51,6 +51,8 @@ One idea carries the design: **one color is always me, another is always them, a
 - `components/Modal.tsx` is every sheet: springs up, drags down to dismiss, and slides away as a clone, so whoever renders it can unmount it at once. Don't add a second exit animation.
 - `components/Pages.tsx` moves between pages with view transitions (a CSS slide where they're missing). In-app Back links call `noteBackTap()` so the page slides the right way.
 - `components/SwipeRow.tsx` puts actions behind a row. Everything a swipe does must also be reachable by tapping. `components/Segmented.tsx` is the only segmented control.
+- `components/Fold.tsx` opens and closes a section in place.
+- Anything you can tap has to react while it's held (`:active` in `index.css`).
 - `ref={smooth}` (`lib/smooth.ts`) on a list animates rows coming, going and moving.
 - Everything honors Reduce Motion (`motionOk()` in code, one block at the end of `index.css`).
 
