@@ -6,13 +6,13 @@ found again.
 
 | File | Recording |
 | --- | --- |
-| tap | [Quick Clack](https://freesound.org/s/443328/) by effectator |
-| select | [chip04](https://freesound.org/s/817555/) by SilverDubloons |
-| open | [Playing Card Slide Right](https://freesound.org/s/571581/) by el_boss |
-| close | [PickupCard04](https://freesound.org/s/817550/) by SilverDubloons |
+| tap | [UI Click Wooden](https://freesound.org/s/878238/) by Qvantor |
+| select | [poker_chips5](https://freesound.org/s/201809/) by fartheststar |
+| open | [paper-slide](https://freesound.org/s/730078/) by brokenmachinery |
+| close | [Card slide](https://freesound.org/s/843344/) by BapttX |
 | send | [Sliding Envelope](https://freesound.org/s/444431/) by MTJohnson |
-| deal | [SpitToothpaste](https://freesound.org/s/411033/) by anvil278, then [High Five](https://freesound.org/s/412157/) by chancelombardo |
-| paid | [AllInPushChips](https://freesound.org/s/532861/) by Joma86 |
-| trash | [crumple-05](https://freesound.org/s/508598/) by drooler |
+| deal | [SpitToothpaste](https://freesound.org/s/411033/) by anvil278, then [Slap hit on the face or shoulder](https://freesound.org/s/539163/) by khenshom |
+| paid | [Caida Moneda 1 - Coin Drop](https://freesound.org/s/854249/) by Diim_1 |
+| trash | [crumpling paper](https://freesound.org/s/540263/) by zepurple |
 | nope | [Wood Knock](https://freesound.org/s/369710/) by Mrguff, twice |
-| unlock | [Champagne Cork](https://freesound.org/s/392624/) by KenRT |
+| unlock | [Wine Bottle Opening](https://freesound.org/s/187342/) by baidonovan |
