@@ -41,6 +41,8 @@ interface Calls {
   insertText: { args: { text: string }; returns: void };
   enqueue: { args: { events: string[] }; returns: void };
   remember: { args: { memory: string }; returns: void };
+  /** A tap you feel; the names are in lib/feel.ts. */
+  buzz: { args: { kind: string }; returns: void };
   expand: { args: undefined; returns: void };
   collapse: { args: undefined; returns: void };
 }
@@ -72,6 +74,7 @@ export const host = {
   insertText: (text: string) => call("insertText", { text }),
   enqueue: (events: ChatEvent[]) => call("enqueue", { events: strings(events) }),
   remember: (memory: ChatMemory) => call("remember", { memory: JSON.stringify(memory) }),
+  buzz: (kind: string) => call("buzz", { kind }),
   expand: () => call("expand"),
   collapse: () => call("collapse"),
 };

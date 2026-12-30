@@ -50,6 +50,10 @@ import {
   type TripExpenseItem,
   type TripExpenseSplit,
 } from "../db/models";
+import { smooth } from "../lib/smooth";
+import { Segmented } from "../components/Segmented";
+import { feel } from "../lib/feel";
+import { deleteAction, SwipeRow } from "../components/SwipeRow";
 
 export function TripDetailPage() {
   const { id } = useParams();
@@ -115,7 +119,7 @@ export function TripDetailPage() {
         </Hero>
 
         <div className="section-title">Participants</div>
-        <div className="list">
+        <div className="list" ref={smooth}>
           {trip.participantIds.map((pid) => (
             <ParticipantRow
               key={pid}
@@ -130,7 +134,7 @@ export function TripDetailPage() {
         {suggested && suggested.length > 0 && (
           <>
             <div className="section-title">Settle up</div>
-            <div className="list">
+            <div className="list" ref={smooth}>
               {suggested.map((s) => (
                 <SuggestedSettlementRow
                   // Keyed by amount too, so the input resets to what's left
@@ -148,7 +152,7 @@ export function TripDetailPage() {
 
         <div className="section-title">Expenses</div>
         {expenses && expenses.length > 0 ? (
-          <div className="list">
+          <div className="list" ref={smooth}>
             {expenses.map((e) => (
               <ExpenseRow
                 key={e.id}
@@ -359,50 +363,58 @@ function ExpenseRow({
 
   return (
     <div>
-      <div className="row" style={{ cursor: "default" }}>
-        {url && (
-          <img
-            src={url}
-            alt="Receipt"
-            style={{
-              width: 44,
-              height: 44,
-              objectFit: "cover",
-              borderRadius: 8,
-              border: "1px solid var(--border)",
-              flexShrink: 0,
-            }}
-          />
-        )}
-        <span className="grow">
-          <span className="title">{expense.description || "Expense"}</span>
-          <br />
-          <span className="meta">
-            {formatDate(expense.date)} · paid by {payer} · split{" "}
-            {expense.splits.length} way{expense.splits.length === 1 ? "" : "s"}
+      <SwipeRow
+        actions={[
+          { label: "Edit", icon: "edit", onAction: onEdit },
+          deleteAction(() => deleteTripExpense(expense.id!)),
+        ]}
+      >
+        <div className="row" style={{ cursor: "default" }}>
+          {url && (
+            <img
+              src={url}
+              alt="Receipt"
+              style={{
+                width: 44,
+                height: 44,
+                objectFit: "cover",
+                borderRadius: 8,
+                border: "1px solid var(--border)",
+                flexShrink: 0,
+              }}
+            />
+          )}
+          <span className="grow">
+            <span className="title">{expense.description || "Expense"}</span>
+            <br />
+            <span className="meta">
+              {formatDate(expense.date)} · paid by {payer} · split{" "}
+              {expense.splits.length} way{expense.splits.length === 1 ? "" : "s"}
+            </span>
           </span>
-        </span>
-        <span className="amount">{formatMoney(expense.totalCents, currency)}</span>
-        {hasItems && (
-          <button
-            className="btn ghost"
-            aria-label="Toggle item breakdown"
-            onClick={() => setShowItems((s) => !s)}
-          >
-            {showItems ? "▴" : "▾"}
+          <span className="amount">{formatMoney(expense.totalCents, currency)}</span>
+          {hasItems && (
+            <button
+              className="btn ghost"
+              aria-label="Toggle item breakdown"
+              onClick={() => setShowItems((s) => !s)}
+            >
+              {showItems ? "▴" : "▾"}
+            </button>
+          )}
+          <button className="btn ghost" aria-label="Edit expense" onClick={onEdit}>
+            <Icon name="edit" size={18} />
           </button>
-        )}
-        <button className="btn ghost" aria-label="Edit expense" onClick={onEdit}>
-          ✎
-        </button>
-        <button
-          className="btn ghost danger"
-          aria-label="Delete expense"
-          onClick={() => expense.id && deleteTripExpense(expense.id)}
-        >
-          <Icon name="close" size={18} />
-        </button>
-      </div>
+          <button
+            className="btn ghost danger"
+            aria-label="Delete expense"
+            data-feel="trash"
+            onClick={() => expense.id && deleteTripExpense(expense.id)}
+          >
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+      </SwipeRow>
       {showItems && expense.items && (
         <div className="card" style={{ marginTop: 6, padding: 12 }}>
           {expense.items.map((item, i) => (
@@ -465,7 +477,7 @@ function SettlementHistory({
   return (
     <>
       <div className="section-title">Settlement history</div>
-      <div className="list">
+      <div className="list" ref={smooth}>
         {settlements.map((s) => (
           <div className="row" key={s.id} style={{ cursor: "default" }}>
             <span className="grow">
@@ -807,29 +819,22 @@ function AddExpenseModal({
       )}
       <div className="field">
         <label>How to split</label>
-        <div className="segmented">
-          <button
-            type="button"
-            className={splitMode === "equal" ? "active" : ""}
-            onClick={() => setSplitMode("equal")}
-          >
-            Equal
-          </button>
-          <button
-            type="button"
-            className={splitMode === "custom" ? "active" : ""}
-            onClick={useCustomSplit}
-          >
-            Custom
-          </button>
-          <button
-            type="button"
-            className={splitMode === "itemized" ? "active" : ""}
-            onClick={switchToItemized}
-          >
-            Itemized
-          </button>
-        </div>
+        <Segmented
+          label="How to split"
+          value={splitMode}
+          options={[
+            { value: "equal", label: "Equal" },
+            { value: "custom", label: "Custom" },
+            { value: "itemized", label: "Itemized" },
+          ]}
+          onChange={(mode) =>
+            mode === "equal"
+              ? setSplitMode("equal")
+              : mode === "custom"
+                ? useCustomSplit()
+                : switchToItemized()
+          }
+        />
       </div>
       {splitMode === "custom" && (
         <div className="field">
@@ -1123,6 +1128,7 @@ function EditTripModal({
     if (
       confirm(`Delete "${trip.name}" and everything in it? This can't be undone.`)
     ) {
+      feel("trash");
       await deleteTrip(trip.id!);
       onClose();
       navigate("/groups");

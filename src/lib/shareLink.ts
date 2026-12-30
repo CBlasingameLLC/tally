@@ -20,3 +20,9 @@ export function shareLine(message: ShareMessage): string {
   const base = baseUrl();
   return base ? `${base}/#/open/${encoded}` : `Copy this into ${APP_NAME}: ${encoded}`;
 }
+
+/** A page of the website (public/), for the few things that live there. */
+export function sitePage(file: string): string | undefined {
+  const base = baseUrl();
+  return base && `${base}/${file}`;
+}

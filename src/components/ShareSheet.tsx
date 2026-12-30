@@ -5,6 +5,7 @@ import type { Sender, ShareMessage } from "../lib/messages";
 import { canShare, copyText, shareText } from "../lib/platform";
 import { shareLine } from "../lib/shareLink";
 import { Modal } from "./Modal";
+import { feel } from "../lib/feel";
 
 interface Props {
   title: string;
@@ -65,6 +66,7 @@ export function ShareSheet({ title, hint, text, message, onClose }: Props) {
 
   async function send() {
     const result = await shareText(full);
+    if (result === "shared" || result === "copied") feel("send");
     if (result === "shared") onClose();
     else if (result === "copied") setStatus("Copied. Paste it into your chat.");
     else if (result === "failed") setStatus("Couldn't open sharing. Select the text above and copy it.");

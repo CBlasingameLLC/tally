@@ -4,9 +4,11 @@ import type { Debt, Payment } from "../db/models";
 import {
   balanceHistory,
   lifetimeTotals,
+  superlatives,
   type BalancePoint,
   type DebtWithPayments,
   type LifetimeTotals,
+  type Superlative,
 } from "../lib/stats";
 
 export interface Stats {
@@ -70,4 +72,30 @@ export function usePersonStats(personId: number | undefined): Stats | undefined 
  *  the app's default currency. Live. */
 export function useOverallStats(): Stats | undefined {
   return useLiveQuery(() => db.debts.toArray().then(statsFor));
+}
+
+/** The hall of fame, with names, in the app's default currency. Live. */
+export function useHallOfFame(): (Superlative & { name: string; currency: string })[] | undefined {
+  return useLiveQuery(async () => {
+    const [{ defaultCurrency: currency }, allDebts, allDeals, people] = await Promise.all([
+      peekSettings(),
+      db.debts.toArray(),
+      db.deals.toArray(),
+      db.people.toArray(),
+    ]);
+    const debts = await Promise.all(
+      allDebts
+        .filter((d) => d.currency === currency)
+        .map(async (debt) => ({
+          debt,
+          payments: await db.payments.where("debtId").equals(debt.id!).toArray(),
+        })),
+    );
+    const deals = allDeals.filter((d) => d.rounds.every((r) => r.terms.currency === currency));
+    const names = new Map(people.map((p) => [p.id!, p.name]));
+    return superlatives({ debts, deals }, Date.now()).flatMap((fact) => {
+      const name = names.get(fact.personId);
+      return name ? [{ ...fact, name, currency }] : [];
+    });
+  });
 }

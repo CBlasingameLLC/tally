@@ -4,6 +4,7 @@ import { formatDate, formatMoney } from "../lib/format";
 import type { SplitMessage } from "../lib/messages";
 import { picksCeilingCents, splitTotalCents } from "../lib/split";
 import { Hero } from "./Hero";
+import { smooth } from "../lib/smooth";
 
 export function pickedNames(message: SplitMessage, itemIds: string[]): string {
   return message.items
@@ -62,7 +63,7 @@ export function PickItems({
           </div>
         </section>
       )}
-      <div className="list">
+      <div className="list" ref={smooth}>
         {message.items.map((item) => (
           <button
             type="button"

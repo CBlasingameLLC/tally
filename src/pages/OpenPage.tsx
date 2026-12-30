@@ -1,9 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
-import hands from "../assets/hands.svg";
-import shakeDry from "../assets/shake-dry.svg";
-import shake from "../assets/shake.svg";
 import { Header } from "../components/Header";
 import { Hero, toneClass, type Tone } from "../components/Hero";
 import { PickItems, pickedNames } from "../components/PickItems";
@@ -22,7 +19,8 @@ import {
 import { usePerson } from "../features/people/api";
 import { useSettings } from "../features/settings";
 import { receivePicks } from "../features/splits/api";
-import { APP_NAME } from "../lib/brand";
+import { APP_NAME, APP_SCHEME } from "../lib/brand";
+import { isNativePlatform } from "../lib/platform";
 import { describeExtras } from "../lib/deal";
 import { formatDate, formatMoney, formatMoneyBrief } from "../lib/format";
 import {
@@ -33,6 +31,8 @@ import {
   type PicksMessage,
   type SplitMessage,
 } from "../lib/messages";
+import { Art } from "../components/Art";
+import { feel } from "../lib/feel";
 
 /** Where every link lands. Shows what it is and changes nothing until tapped. */
 export function OpenPage() {
@@ -89,8 +89,22 @@ function Frame({
           </Link>
         }
       />
-      <main className="app-main">{children}</main>
+      <main className="app-main">
+        {children}
+        <OpenInApp />
+      </main>
     </div>
+  );
+}
+
+/** Links open in Safari even on a phone that has the app. This hands them over. */
+function OpenInApp() {
+  const { code } = useParams();
+  if (isNativePlatform() || !/iPhone/.test(navigator.userAgent)) return null;
+  return (
+    <a className="btn ghost" href={`${APP_SCHEME}://open/${code}`}>
+      Have the {APP_NAME} app? Open it there
+    </a>
   );
 }
 
@@ -98,7 +112,7 @@ function Notice({ title, children }: { title: string; children?: React.ReactNode
   return (
     <Frame title={APP_NAME}>
       <div className="empty">
-        <img src={hands} alt="" />
+        <Art name="hands" />
         <h2>{title}</h2>
         {children && <p>{children}</p>}
       </div>
@@ -118,6 +132,7 @@ function OpenDeal({ message }: { message: DealMessage }) {
   if (!sender.ready) return null;
 
   async function open() {
+    feel(message.action === "accept" ? "deal" : message.action === "decline" ? "nope" : "tap");
     const received = await receiveDeal(message, await sender.resolve());
     if (received.ok) {
       navigate(`/deal/${received.dealId}`, { replace: true });
@@ -161,10 +176,9 @@ function OpenDeal({ message }: { message: DealMessage }) {
       >
         {message.note && <p className="say">{message.note}</p>}
         {(offer || agreed) && (
-          <img
+          <Art
+            name={agreed ? "shake" : "shake-dry"}
             className={`hero-art ${agreed ? "shaking" : ""}`}
-            src={agreed ? shake : shakeDry}
-            alt=""
           />
         )}
       </Hero>
@@ -172,7 +186,7 @@ function OpenDeal({ message }: { message: DealMessage }) {
         <SenderPicker from={message.from} choice={sender.choice} onChange={sender.setChoice} />
       )}
       {error && <p className="error">{error}</p>}
-      <button className="btn primary big block" onClick={open}>
+      <button className="btn primary big block" data-feel="none" onClick={open}>
         {message.action === "offer"
           ? "Answer"
           : message.action === "accept"
@@ -230,10 +244,11 @@ function OpenPayment({ message }: { message: PaymentMessage }) {
         net={amount}
         sub={received ? "You're good." : "Check that it went through."}
       >
-        {received && <img className="hero-art" src={shake} alt="" />}
+        {received && <Art name="shake" className="hero-art shaking" />}
       </Hero>
       <button
         className="btn primary block"
+        data-feel={received ? "paid" : "tap"}
         onClick={async () => {
           await receivePaymentReply(debt, message);
           navigate(`/debt/${debt.id}`, { replace: true });
@@ -302,6 +317,7 @@ function ConfirmPayment({
         <>
           <button
             className="btn primary block"
+            data-feel="paid"
             onClick={async () =>
               setReply({ action: "received", payment: await acceptPayment(debt, message) })
             }
@@ -352,10 +368,11 @@ function OpenClose({ message }: { message: CloseMessage }) {
           debt.description ? `You're off the hook for ${debt.description}.` : "You're off the hook."
         }
       >
-        <img className="hero-art" src={shake} alt="" />
+        <Art name="shake" className="hero-art shaking" />
       </Hero>
       <button
         className="btn primary block"
+        data-feel="paid"
         onClick={async () => {
           await receiveClose(debt, message);
           navigate(`/debt/${debt.id}`, { replace: true });

@@ -76,11 +76,15 @@ export function AgreementCard({ debt, payments, name }: Props) {
               <button className="btn primary" onClick={() => setSharing(p)}>
                 Ask {name}
               </button>
-              <button className="btn" onClick={() => confirmPayment(p.id!)}>
+              <button className="btn" data-feel="paid" onClick={() => confirmPayment(p.id!)}>
                 They got it
               </button>
             </div>
-            <button className="btn ghost danger" onClick={() => deletePayment(p.id!)}>
+            <button
+              className="btn ghost danger"
+              data-feel="trash"
+              onClick={() => deletePayment(p.id!)}
+            >
               I didn't send it
             </button>
           </div>

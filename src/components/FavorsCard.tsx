@@ -5,6 +5,9 @@ import { formatDate } from "../lib/format";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
 import { NudgeSheet } from "./NudgeSheet";
+import { smooth } from "../lib/smooth";
+import { Segmented } from "./Segmented";
+import { deleteAction, SwipeRow } from "./SwipeRow";
 
 /** What two people owe each other that isn't money. */
 export function FavorsCard({ personId, name }: { personId: number; name: string }) {
@@ -15,54 +18,68 @@ export function FavorsCard({ personId, name }: { personId: number; name: string 
   return (
     <>
       <div className="section-title">Favors</div>
-      <div className="list">
+      <div className="list" ref={smooth}>
         {favors.map((favor) => {
           const done = favor.doneAt !== undefined;
           const theyOweMe = favor.direction === "owedToMe";
           return (
-            <div className="row" key={favor.id} style={done ? { opacity: 0.6 } : undefined}>
-              <button
-                type="button"
-                className="btn icon check"
-                aria-label={done ? `Not done yet: ${favor.what}` : `Done: ${favor.what}`}
-                aria-pressed={done}
-                onClick={() => setFavorDone(favor.id!, !done)}
-              >
-                {done && <Icon name="check" />}
-              </button>
-              <span className="grow">
-                <span
-                  className="title"
-                  style={done ? { textDecoration: "line-through" } : undefined}
-                >
-                  {favor.what}
-                </span>
-                <br />
-                <span className="meta">
-                  {done
-                    ? `Done ${formatDate(favor.doneAt!)}`
-                    : theyOweMe
-                      ? `${name} owes you`
-                      : `You owe ${name}`}
-                </span>
-              </span>
-              {done ? (
+            <SwipeRow
+              key={favor.id}
+              actions={[
+                {
+                  label: done ? "Not yet" : "Done",
+                  icon: done ? "repeat" : "check",
+                  tone: "go",
+                  onAction: () => setFavorDone(favor.id!, !done),
+                },
+                deleteAction(() => deleteFavor(favor.id!)),
+              ]}
+            >
+              <div className={`row ${done ? "done" : ""}`}>
                 <button
                   type="button"
-                  className="btn icon ghost danger"
-                  aria-label={`Delete ${favor.what}`}
-                  onClick={() => deleteFavor(favor.id!)}
+                  className="btn icon check"
+                  aria-label={done ? `Not done yet: ${favor.what}` : `Done: ${favor.what}`}
+                  aria-pressed={done}
+                  onClick={() => setFavorDone(favor.id!, !done)}
                 >
-                  <Icon name="close" />
+                  {done && <Icon name="check" />}
                 </button>
-              ) : (
-                theyOweMe && (
-                  <button type="button" className="btn ghost" onClick={() => setNudging(favor)}>
-                    Nudge
+                <span className="grow">
+                  <span
+                    className="title"
+                    style={done ? { textDecoration: "line-through" } : undefined}
+                  >
+                    {favor.what}
+                  </span>
+                  <br />
+                  <span className="meta">
+                    {done
+                      ? `Done ${formatDate(favor.doneAt!)}`
+                      : theyOweMe
+                        ? `${name} owes you`
+                        : `You owe ${name}`}
+                  </span>
+                </span>
+                {done ? (
+                  <button
+                    type="button"
+                    className="btn icon ghost danger"
+                    aria-label={`Delete ${favor.what}`}
+                    data-feel="trash"
+                    onClick={() => deleteFavor(favor.id!)}
+                  >
+                    <Icon name="close" />
                   </button>
-                )
-              )}
-            </div>
+                ) : (
+                  theyOweMe && (
+                    <button type="button" className="btn ghost" onClick={() => setNudging(favor)}>
+                      Nudge
+                    </button>
+                  )
+                )}
+              </div>
+            </SwipeRow>
           );
         })}
       </div>
@@ -104,22 +121,15 @@ export function AddFavorModal({
     <Modal title="Add a favor" onClose={onClose}>
       <form onSubmit={save}>
         <div className="field">
-          <div className="segmented">
-            <button
-              type="button"
-              className={direction === "owedToMe" ? "active" : ""}
-              onClick={() => setDirection("owedToMe")}
-            >
-              {name} owes me
-            </button>
-            <button
-              type="button"
-              className={direction === "iOwe" ? "active" : ""}
-              onClick={() => setDirection("iOwe")}
-            >
-              I owe {name}
-            </button>
-          </div>
+          <Segmented
+            label="Who owes who"
+            value={direction}
+            options={[
+              { value: "owedToMe", label: `${name} owes me` },
+              { value: "iOwe", label: `I owe ${name}` },
+            ]}
+            onChange={setDirection}
+          />
         </div>
         <div className="field">
           <label htmlFor="favor-what">What?</label>

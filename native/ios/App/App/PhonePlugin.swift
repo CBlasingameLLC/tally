@@ -17,8 +17,13 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(#selector(cancelReminder(_:))),
         CAPPluginMethod(#selector(shareText(_:))),
         CAPPluginMethod(#selector(shareFile(_:))),
-        CAPPluginMethod(#selector(thump(_:))),
+        CAPPluginMethod(#selector(feel(_:))),
         CAPPluginMethod(#selector(statusBar(_:))),
+        CAPPluginMethod(#selector(setIcon(_:))),
+        CAPPluginMethod(#selector(unlockStatus(_:))),
+        CAPPluginMethod(#selector(buyUnlock(_:))),
+        CAPPluginMethod(#selector(restoreUnlock(_:))),
+        CAPPluginMethod(#selector(openedTo(_:))),
         CAPPluginMethod(#selector(writeSnapshot(_:))),
         CAPPluginMethod(#selector(readEvents(_:))),
         CAPPluginMethod(#selector(clearEvents(_:))),
@@ -28,6 +33,19 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// The scan waiting on the document camera.
     private var scan: CAPPluginCall?
+    private let speaker = Speaker()
+
+    /// Where a spitshake:// link pointed when it opened the app from scratch,
+    /// until the web code asks.
+    @MainActor static var opened: String?
+
+    override func load() {
+        Task { @MainActor in
+            Shop.watch { [weak self] owned in
+                self?.bridge?.eval(js: "window.onUnlock && window.onUnlock(\(owned))")
+            }
+        }
+    }
 
     // MARK: Receipts
 
@@ -171,10 +189,24 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
 
     // MARK: Look and feel
 
-    @objc func thump(_ call: CAPPluginCall) {
+    @objc func feel(_ call: CAPPluginCall) {
+        if let sound = call.getString("sound") { speaker.play(sound) }
+        if let buzz = call.getString("buzz") {
+            DispatchQueue.main.async { Buzz.play(buzz) }
+        }
+        call.resolve()
+    }
+
+    @objc func setIcon(_ call: CAPPluginCall) {
+        let name = call.getString("name")
         DispatchQueue.main.async {
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-            call.resolve()
+            guard UIApplication.shared.alternateIconName != name else {
+                call.resolve()
+                return
+            }
+            UIApplication.shared.setAlternateIconName(name) { error in
+                if let error { call.reject(error.localizedDescription) } else { call.resolve() }
+            }
         }
     }
 
@@ -184,6 +216,45 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             self.bridge?.statusBarStyle = light ? .lightContent : .darkContent
             call.resolve()
+        }
+    }
+
+    // MARK: The Full Shake
+
+    @objc func unlockStatus(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            var status: JSObject = ["owned": await Shop.owned()]
+            if let price = try? await Shop.price() { status["price"] = price }
+            call.resolve(status)
+        }
+    }
+
+    @objc func buyUnlock(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            do {
+                call.resolve(["result": try await Shop.buy()])
+            } catch {
+                call.reject(error.localizedDescription)
+            }
+        }
+    }
+
+    @objc func restoreUnlock(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            do {
+                call.resolve(["owned": try await Shop.restore()])
+            } catch {
+                call.reject(error.localizedDescription)
+            }
+        }
+    }
+
+    // MARK: Links
+
+    @objc func openedTo(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            call.resolve(Self.opened.map { ["path": $0] } ?? [:])
+            Self.opened = nil
         }
     }
 

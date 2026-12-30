@@ -18,7 +18,7 @@ import type {
 // Local-only database. Everything lives in the browser's IndexedDB; nothing is
 // ever sent to a server. This is both the privacy posture and the whole
 // storage layer — see export/import for the backup story.
-export class TallyDB extends Dexie {
+export class LedgerDB extends Dexie {
   people!: Table<Person, number>;
   debts!: Table<Debt, number>;
   payments!: Table<Payment, number>;
@@ -34,6 +34,7 @@ export class TallyDB extends Dexie {
   repeats!: Table<Repeat, number>;
 
   constructor() {
+    // The app's first name. Renaming a database would leave everyone's tabs behind.
     super("tally");
     this.version(1).stores({
       people: "++id, name, createdAt",
@@ -109,7 +110,7 @@ export class TallyDB extends Dexie {
   }
 }
 
-export const db = new TallyDB();
+export const db = new LedgerDB();
 
 const SETTINGS_ID = 1;
 

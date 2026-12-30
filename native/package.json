@@ -1,5 +1,5 @@
 {
-  "name": "tally-iphone",
+  "name": "spitshake-iphone",
   "private": true,
   "description": "The iPhone app and its iMessage extension, wrapped around the web app in the parent folder.",
   "scripts": {

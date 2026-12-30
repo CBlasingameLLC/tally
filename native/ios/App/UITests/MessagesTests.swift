@@ -26,7 +26,7 @@ final class MessagesTests: XCTestCase {
         if !entry.exists { messages.swipeUp() }
         press(entry)
 
-        press(messages.buttons["Stickers"])
+        press(messages.buttons["Petty"])
         sleep(2)
         look("2-stickers")
         press(messages.buttons["Deals"])

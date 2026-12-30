@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Header } from "../components/Header";
 import { DISCLAIMER_TEXT } from "../components/Disclaimer";
 import {
@@ -10,23 +10,40 @@ import {
 import { saveMyName } from "../features/identity";
 import { applyTheme, updateSettings, useSettings } from "../features/settings";
 import { cancelAllNativeReminders, syncAllNativeReminders } from "../features/reminders/api";
-import { APP_NAME } from "../lib/brand";
+import { useUnlock } from "../features/unlock";
+import { APP_NAME, UNLOCK_NAME } from "../lib/brand";
 import { CURRENCIES } from "../lib/currency";
 import { downloadBackup, restoreBackup } from "../lib/export";
+import { sitePage } from "../lib/shareLink";
 import {
   isNativePlatform,
   requestWebNotificationPermission,
   webNotificationPermission,
 } from "../lib/platform";
 import type { Settings, ThemePref } from "../db/models";
+import { PalettePicker } from "../components/PalettePicker";
+import { Switch } from "../components/Switch";
+import { wearIcon } from "../lib/palettes";
+import { Segmented } from "../components/Segmented";
 
 export function SettingsPage() {
   const settings = useSettings();
+  const { owned } = useUnlock();
+  const navigate = useNavigate();
   const fileRef = useRef<HTMLInputElement>(null);
   const [notifyPerm, setNotifyPerm] = useState(webNotificationPermission());
 
   async function enableNotifications() {
     setNotifyPerm(await requestWebNotificationPermission());
+  }
+
+  function pickPalette(palette: string) {
+    if (!owned) {
+      if (palette !== "classic") navigate("/unlock");
+      return;
+    }
+    void updateSettings({ palette });
+    if (settings?.matchIcon) void wearIcon(palette);
   }
 
   async function setTheme(theme: ThemePref) {
@@ -68,17 +85,53 @@ export function SettingsPage() {
       <main className="app-main">
         <section className="card">
           <div className="section-title">Appearance</div>
-          <div className="segmented">
-            {(["system", "light", "dark"] as ThemePref[]).map((t) => (
-              <button
-                key={t}
-                className={settings?.theme === t ? "active" : ""}
-                onClick={() => setTheme(t)}
-              >
-                {t[0].toUpperCase() + t.slice(1)}
-              </button>
-            ))}
+          <Segmented
+            label="Light or dark"
+            value={settings?.theme}
+            options={[
+              { value: "system", label: "System" },
+              { value: "light", label: "Light" },
+              { value: "dark", label: "Dark" },
+            ]}
+            onChange={setTheme}
+          />
+          <div style={{ marginTop: 14 }}>
+            <PalettePicker
+              value={owned ? (settings?.palette ?? "classic") : "classic"}
+              locked={!owned}
+              onPick={pickPalette}
+            />
           </div>
+          {owned && isNativePlatform() && (
+            <Switch
+              label="Matching app icon"
+              on={settings?.matchIcon ?? false}
+              onChange={(matchIcon) => {
+                void updateSettings({ matchIcon });
+                void wearIcon(matchIcon ? settings?.palette : undefined);
+              }}
+            />
+          )}
+          {!owned && (
+            <Link className="btn block" to="/unlock" style={{ marginTop: 14 }}>
+              {UNLOCK_NAME}
+            </Link>
+          )}
+        </section>
+
+        <section className="card">
+          <div className="section-title">Sound and touch</div>
+          <Switch
+            label="Sounds"
+            hint="Quiet when your phone's on silent"
+            on={settings?.sounds ?? true}
+            onChange={(sounds) => updateSettings({ sounds })}
+          />
+          <Switch
+            label="Vibration"
+            on={settings?.buzzes ?? true}
+            onChange={(buzzes) => updateSettings({ buzzes })}
+          />
         </section>
 
         {settings && <AboutYouCard settings={settings} />}
@@ -186,7 +239,19 @@ export function SettingsPage() {
             <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
               CC BY 4.0
             </a>
-            , recolored and redrawn. Icons by Phosphor (MIT). Type: Rubik (OFL).
+            , recolored and redrawn. Icons by Phosphor (MIT). Type: Rubik (OFL). Sounds are real
+            recordings from freesound.org, given to the public domain by effectator,
+            SilverDubloons, el_boss, MTJohnson, anvil278, chancelombardo, Joma86, drooler, Mrguff
+            and KenRT.
+          </p>
+          <p className="hint" style={{ marginTop: 12 }}>
+            <a href={sitePage("privacy.html")} target="_blank" rel="noreferrer">
+              Privacy
+            </a>
+            {" · "}
+            <a href={sitePage("support.html")} target="_blank" rel="noreferrer">
+              Help
+            </a>
           </p>
         </section>
       </main>

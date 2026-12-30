@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import shake from "../assets/shake.svg";
 import { Header } from "../components/Header";
 import { Hero, toneClass } from "../components/Hero";
 import { Icon, type IconName } from "../components/Icon";
@@ -25,6 +24,10 @@ import { formatMoney, formatMoneyBrief } from "../lib/format";
 import { findEncoded } from "../lib/messages";
 import { describeDue } from "../lib/reminders";
 import { ME_ID, type Debt, type Favor, type Person, type Trip } from "../db/models";
+import { smooth } from "../lib/smooth";
+import { Art } from "../components/Art";
+import { SwipeRow } from "../components/SwipeRow";
+import { NudgeSheet } from "../components/NudgeSheet";
 
 /** What a person's tab is about, in a few words. */
 function tabDetail(debts: Debt[], favors: Favor[], even: boolean): string {
@@ -40,11 +43,13 @@ function PersonRow({ person }: { person: Person }) {
   const nets = usePersonNetCents(person.id);
   const debts = useDebtsForPerson(person.id);
   const favors = useFavorsForPerson(person.id);
-  if (!nets || !debts || !favors) return <div className="opening" />;
+  const [nudging, setNudging] = useState(false);
+  const navigate = useNavigate();
+  if (!nets || !debts || !favors) return <div className="tug even" />;
   const { netCents, currency } = nets[0];
   const more = nets.length - 1;
   const owed = favors.filter((f) => f.doneAt === undefined).length;
-  return (
+  const bar = (
     <TugBar
       to={`/person/${person.id}`}
       name={person.name}
@@ -64,6 +69,40 @@ function PersonRow({ person }: { person: Person }) {
       }
     />
   );
+  return (
+    <>
+      <SwipeRow
+        actions={[
+          {
+            label: "Offer",
+            icon: "handshake",
+            tone: "go",
+            onAction: () => navigate(`/deal/new?person=${person.id}`),
+          },
+          ...(netCents > 0
+            ? [
+                {
+                  label: "Nudge",
+                  icon: "wave" as const,
+                  tone: "me" as const,
+                  onAction: () => setNudging(true),
+                },
+              ]
+            : []),
+        ]}
+      >
+        {bar}
+      </SwipeRow>
+      {nudging && (
+        <NudgeSheet
+          name={person.name}
+          amountCents={netCents}
+          currency={currency}
+          onClose={() => setNudging(false)}
+        />
+      )}
+    </>
+  );
 }
 
 export function Home() {
@@ -74,15 +113,18 @@ export function Home() {
   const navigate = useNavigate();
   const [sheet, setSheet] = useState<"menu" | "person" | "link" | null>(null);
 
-  const primary = summaries?.[0];
-  const net = primary?.netCents ?? 0;
-  const extraSummaries = summaries?.slice(1) ?? [];
+  // Nothing half-loaded: it would say "All even" before it knew.
+  if (!people || !summaries || !settings) return <div className="opening" />;
+
+  const primary = summaries[0];
+  const net = primary.netCents;
+  const extraSummaries = summaries.slice(1);
   const estimatedTotal = extraSummaries.reduce<number | null>((sum, s) => {
     if (sum === null) return null;
-    const est = estimateInBase(s.netCents, s.currency, currency, settings?.fxCache);
+    const est = estimateInBase(s.netCents, s.currency, currency, settings.fxCache);
     return est === null ? null : sum + est;
   }, net);
-  const bothWays = (primary?.owedToMeCents ?? 0) > 0 && (primary?.iOweCents ?? 0) > 0;
+  const bothWays = primary.owedToMeCents > 0 && primary.iOweCents > 0;
 
   return (
     <div className={toneClass("ground")}>
@@ -108,8 +150,8 @@ export function Home() {
           <div className="hero-pills">
             {bothWays && (
               <>
-                <span>{formatMoney(primary!.owedToMeCents, currency)} coming</span>
-                <span>{formatMoney(primary!.iOweCents, currency)} going</span>
+                <span>{formatMoney(primary.owedToMeCents, currency)} coming</span>
+                <span>{formatMoney(primary.iOweCents, currency)} going</span>
               </>
             )}
             {extraSummaries.map((s) => (
@@ -117,7 +159,7 @@ export function Home() {
                 {formatMoney(Math.abs(s.netCents), s.currency)} {s.netCents > 0 ? "coming" : "going"}
               </span>
             ))}
-            {(people?.length ?? 0) > 0 && (
+            {people.length > 0 && (
               <Link className="hero-pills-link" to="/stats">
                 All-time stats
               </Link>
@@ -129,11 +171,11 @@ export function Home() {
               exchange rate
             </p>
           )}
-          <img className="hero-art" src={shake} alt="" />
+          <Art name="shake" className="hero-art" />
         </Hero>
 
-        {people && people.length > 0 ? (
-          <div className="list">
+        {people.length > 0 ? (
+          <div className="list" ref={smooth}>
             <OpenDeals people={people} />
             {people.map((p) => (
               <PersonRow key={p.id} person={p} />
@@ -204,7 +246,7 @@ function AddMenu({
   );
   return (
     <Modal title="What's up?" onClose={onClose}>
-      <div className="list">
+      <div className="list" ref={smooth}>
         {item("addPerson", "Add a friend", "Then write down a debt, a favor, or the rent", onPerson)}
         {item("link", "Open a link", "Paste something a friend sent you", onLink)}
         {item("group", "Start a group", "A trip or a house with lots of expenses", () =>
@@ -290,7 +332,7 @@ function DraftReceipts() {
   return (
     <>
       <div className="section-title">Unfinished receipts</div>
-      <div className="list">
+      <div className="list" ref={smooth}>
         {drafts.map((split) => (
           <Link className="row" key={split.id} to={`/split/${split.id}`}>
             <span className="avatar">
@@ -325,38 +367,50 @@ function RemindersSection() {
   return (
     <>
       <div className="section-title">Reminders</div>
-      <div className="list">
+      <div className="list" ref={smooth}>
         {shown.map(({ reminder, debt, personName, status }) => (
-          <div className="row" key={reminder.id}>
-            <Link
-              className="grow"
-              to={`/debt/${debt.id}`}
-              style={{ minWidth: 0 }}
-            >
-              <span
-                className="title"
-                style={
-                  status === "overdue"
-                    ? { color: "var(--negative)" }
-                    : undefined
-                }
+          <SwipeRow
+            key={reminder.id}
+            actions={[
+              {
+                label: "Done",
+                icon: "check",
+                tone: "go",
+                onAction: () => completeReminder(reminder.id!),
+              },
+            ]}
+          >
+            <div className="row">
+              <Link
+                className="grow"
+                to={`/debt/${debt.id}`}
+                style={{ minWidth: 0 }}
               >
-                {describeDue(reminder.dueDate)}
-              </span>
-              <br />
-              <span className="meta">
-                {personName}
-                {debt.description ? ` · ${debt.description}` : ""}
-              </span>
-            </Link>
-            <button
-              className="btn icon"
-              aria-label="Mark reminder done"
-              onClick={() => reminder.id && completeReminder(reminder.id)}
-            >
-              <Icon name="check" />
-            </button>
-          </div>
+                <span
+                  className="title"
+                  style={
+                    status === "overdue"
+                      ? { color: "var(--negative)" }
+                      : undefined
+                  }
+                >
+                  {describeDue(reminder.dueDate)}
+                </span>
+                <br />
+                <span className="meta">
+                  {personName}
+                  {debt.description ? ` · ${debt.description}` : ""}
+                </span>
+              </Link>
+              <button
+                className="btn icon"
+                aria-label="Mark reminder done"
+                onClick={() => reminder.id && completeReminder(reminder.id)}
+              >
+                <Icon name="check" />
+              </button>
+            </div>
+          </SwipeRow>
         ))}
       </div>
     </>
@@ -374,7 +428,7 @@ function TripsSection() {
           See all
         </Link>
       </div>
-      <div className="list">
+      <div className="list" ref={smooth}>
         {active.slice(0, 3).map((t) => (
           <TripHomeRow key={t.id} trip={t} />
         ))}

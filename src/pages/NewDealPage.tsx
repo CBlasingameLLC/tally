@@ -5,6 +5,7 @@ import { Header } from "../components/Header";
 import { startDeal } from "../features/deals/api";
 import { addPerson, usePeople } from "../features/people/api";
 import { useSettings } from "../features/settings";
+import { Segmented } from "../components/Segmented";
 
 export function NewDealPage() {
   const navigate = useNavigate();
@@ -56,14 +57,15 @@ export function NewDealPage() {
           </div>
           <div className="field">
             <label>Who's lending?</label>
-            <div className="segmented">
-              <button type="button" className={!iLend ? "active" : ""} onClick={() => setILend(false)}>
-                They lend me
-              </button>
-              <button type="button" className={iLend ? "active" : ""} onClick={() => setILend(true)}>
-                I lend them
-              </button>
-            </div>
+            <Segmented
+              label="Who's lending"
+              value={iLend ? "me" : "them"}
+              options={[
+                { value: "them", label: "They lend me" },
+                { value: "me", label: "I lend them" },
+              ]}
+              onChange={(lender) => setILend(lender === "me")}
+            />
           </div>
           {error && <p className="error" style={{ marginBottom: 12 }}>{error}</p>}
           <DealTermsForm

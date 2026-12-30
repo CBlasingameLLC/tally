@@ -1,6 +1,6 @@
 // Platform detection + capability shims.
 //
-// Tally runs as a plain web PWA today. When it is wrapped with Capacitor (the
+// The app runs as a plain web PWA today. When it is wrapped with Capacitor (the
 // store phase), a global `Capacitor` object appears on `window`. We feature-
 // detect it here rather than importing @capacitor/core so the web build carries
 // no native dependency. Native-only features (camera OCR, local notifications)
@@ -105,8 +105,17 @@ export interface NativeExtras {
   shareFile(name: string, contents: string): Promise<void>;
   /** The system document camera. Resolves to nothing if they back out. */
   scanReceipt(): Promise<Blob | undefined>;
-  /** A small thump when a deal is struck. */
-  thump(): void;
+  /** The App Store, for the one thing on sale. */
+  shop: {
+    /** Ask again what's owned and what it costs. */
+    refresh(): Promise<void>;
+    /** "pending" is waiting on a parent or the bank; it can still go through. */
+    buy(): Promise<"bought" | "pending" | "cancelled">;
+    /** Resolves to whether there was a purchase to bring back. */
+    restore(): Promise<boolean>;
+  };
+  /** Wear another icon on the home screen, or nothing for the usual one. */
+  setIcon(name: string | undefined): Promise<void>;
   /** Keep the clock and battery readable over a header of this text color. */
   matchStatusBar(header: HTMLElement): void;
 }

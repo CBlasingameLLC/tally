@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import hands from "../assets/hands.svg";
 import { DealTermsForm } from "../components/DealTermsForm";
 import { balanceTone, Hero, toneClass, type Tone } from "../components/Hero";
 import { Icon } from "../components/Icon";
@@ -42,6 +41,9 @@ import {
   type HostStart,
   type Snapshot,
 } from "./host";
+import { smooth } from "../lib/smooth";
+import { Segmented } from "../components/Segmented";
+import { Art } from "../components/Art";
 
 /** Everything a screen can do, once the pieces are in place. */
 interface Chat {
@@ -224,7 +226,7 @@ function Conversation({ start }: { start: HostStart }) {
     return (
       <Screen tone="go">
         <Hero net="Nice." sub={done}>
-          <img className="hero-art" style={{ width: 190, margin: "10px 0 0" }} src={hands} alt="" />
+          <Art name="hands" className="hero-art small" />
         </Hero>
         <button
           className="btn block ink"
@@ -324,7 +326,7 @@ function Start({ chat, problem }: { chat: Chat; problem: React.ReactNode }) {
   const receipts = sendable.length > 0 && (
     <>
       <div className="section-title">Send a receipt to pick from</div>
-      <div className="list">
+      <div className="list" ref={smooth}>
         {sendable.map(({ message, title, totalCents, currency }) => (
           <button
             type="button"
@@ -547,21 +549,15 @@ function Nudge({
   return (
     <Screen>
       <Back title={`Nudge ${person.name}`} onBack={onBack} />
-      <div className="segmented">
-        {NUDGE_TONES.map((t) => (
-          <button
-            type="button"
-            key={t.tone}
-            className={tone === t.tone ? "active" : ""}
-            onClick={() => {
-              setTone(t.tone);
-              setVariant(0);
-            }}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label="Tone"
+        value={tone}
+        options={NUDGE_TONES.map((t) => ({ value: t.tone, label: t.label }))}
+        onChange={(next) => {
+          setTone(next);
+          setVariant(0);
+        }}
+      />
       <div className="message-preview">{text}</div>
       <div className="btn-row">
         <button className="btn" onClick={() => setVariant((v) => (v + 1) % nudgeCount(tone))}>

@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { nativeExtras } from "../lib/platform";
 import { Icon } from "./Icon";
+import { noteBackTap } from "./Pages";
 
 interface HeaderProps {
   title: string;
@@ -19,7 +20,14 @@ export function Header({ title, back, right }: HeaderProps) {
   return (
     <header className="app-header" ref={ref}>
       {back && (
-        <button className="btn icon" aria-label="Back" onClick={() => navigate(-1)}>
+        <button
+          className="btn icon"
+          aria-label="Back"
+          onClick={() => {
+            noteBackTap();
+            navigate(-1);
+          }}
+        >
           <Icon name="back" />
         </button>
       )}

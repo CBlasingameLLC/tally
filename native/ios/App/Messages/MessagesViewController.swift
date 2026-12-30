@@ -2,7 +2,7 @@ import Messages
 import UIKit
 import WebKit
 
-/// The app inside iMessage: deals on one side, stickers on the other.
+/// The app inside iMessage: deals, and two drawers of stickers.
 ///
 /// The deals screens are web code (src/imessage), built into one file and shown
 /// here. This class only does what the web can't: put bubbles in the chat, read
@@ -10,9 +10,14 @@ import WebKit
 /// are listed in src/imessage/host.ts.
 @objc(MessagesViewController)
 final class MessagesViewController: MSMessagesAppViewController {
-    private let tabs = UISegmentedControl(items: ["Deals", "Stickers"])
-    private let stickers = StickerPad()
+    private let tabs = UISegmentedControl(items: ["Deals", "Nice", "Petty"])
+    private let nice = StickerPad(StickerPad.nice)
+    private let petty = StickerPad(StickerPad.petty)
+    private lazy var more = makeMoreButton()
+    private lazy var pettyDrawer = UIStackView(arrangedSubviews: [petty.view, more])
     private lazy var deals = makeWebView()
+    /// One for each tab, in order.
+    private lazy var pages: [UIView] = [deals, nice.view, pettyDrawer]
 
     /// Web code that asked how things stand before Messages had told us.
     private var loadsWaiting: [(Any?, String?) -> Void] = []
@@ -25,25 +30,28 @@ final class MessagesViewController: MSMessagesAppViewController {
 
         tabs.selectedSegmentIndex = 0
         tabs.addTarget(self, action: #selector(switchTab), for: .valueChanged)
-        addChild(stickers)
-        for item in [tabs, deals, stickers.view!] {
+        addChild(nice)
+        addChild(petty)
+        pettyDrawer.axis = .vertical
+        for item in [tabs] + pages {
             item.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(item)
         }
-        stickers.didMove(toParent: self)
-        stickers.view.isHidden = true
+        nice.didMove(toParent: self)
+        petty.didMove(toParent: self)
+        showPage()
 
         var constraints = [
             tabs.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
             tabs.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             tabs.widthAnchor.constraint(equalToConstant: 240),
         ]
-        for page in [deals, stickers.view!] {
+        for page in pages {
             constraints += [
                 page.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 8),
                 page.leadingAnchor.constraint(equalTo: view.leadingAnchor),
                 page.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                page.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+                page.bottomAnchor.constraint(equalTo: page == pettyDrawer ? view.safeAreaLayoutGuide.bottomAnchor : view.bottomAnchor),
             ]
         }
         NSLayoutConstraint.activate(constraints)
@@ -69,15 +77,56 @@ final class MessagesViewController: MSMessagesAppViewController {
         return webView
     }
 
+    /// The one mention of what's for sale. Only the app can sell it, so that's
+    /// where this goes.
+    private func makeMoreButton() -> UIButton {
+        var look = UIButton.Configuration.filled()
+        look.title = "\(StickerPad.pettiest.count) more in The Full Shake"
+        look.baseBackgroundColor = UIColor(red: 0.85, green: 0.95, blue: 0.29, alpha: 1)
+        look.baseForegroundColor = UIColor(red: 0.08, green: 0.10, blue: 0.23, alpha: 1)
+        look.cornerStyle = .large
+        look.contentInsets = .init(top: 14, leading: 16, bottom: 14, trailing: 16)
+        look.background.backgroundInsets = .init(top: 4, leading: 12, bottom: 4, trailing: 12)
+        return UIButton(configuration: look, primaryAction: UIAction { [weak self] _ in
+            Buzz.play("light")
+            let scheme = Bundle.main.object(forInfoDictionaryKey: "AppScheme") as? String ?? ""
+            guard let url = URL(string: "\(scheme)://unlock") else { return }
+            self?.extensionContext?.open(url)
+        })
+    }
+
     @objc private func switchTab() {
-        deals.isHidden = tabs.selectedSegmentIndex != 0
-        stickers.view.isHidden = tabs.selectedSegmentIndex != 1
+        Buzz.play("selection")
+        showPage()
+    }
+
+    private func showPage() {
+        for (index, page) in pages.enumerated() {
+            let showing = index == tabs.selectedSegmentIndex
+            guard page.isHidden == showing else { continue }
+            page.isHidden = !showing
+            guard showing, !UIAccessibility.isReduceMotionEnabled else { continue }
+            page.alpha = 0
+            page.transform = CGAffineTransform(translationX: 0, y: 12)
+            UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0) {
+                page.alpha = 1
+                page.transform = .identity
+            }
+        }
+    }
+
+    /// The app leaves word here when The Full Shake is bought (see Shop.swift).
+    private func stockPettyDrawer() {
+        let unlocked = ChatBox.read("unlocked") == "yes"
+        petty.show(StickerPad.petty + (unlocked ? StickerPad.pettiest : []))
+        more.isHidden = unlocked
     }
 
     // MARK: What Messages tells us
 
     override func willBecomeActive(with conversation: MSConversation) {
         super.willBecomeActive(with: conversation)
+        stockPettyDrawer()
         if loadsWaiting.isEmpty {
             tellWeb(about: conversation)
         } else {
@@ -103,7 +152,7 @@ final class MessagesViewController: MSMessagesAppViewController {
     private func tellWeb(about conversation: MSConversation) {
         if conversation.selectedMessage != nil {
             tabs.selectedSegmentIndex = 0
-            switchTab()
+            showPage()
         }
         guard let data = try? JSONSerialization.data(withJSONObject: start(for: conversation)),
               let json = String(data: data, encoding: .utf8) else { return }
@@ -150,6 +199,9 @@ final class MessagesViewController: MSMessagesAppViewController {
                 reply(nil, nil)
             case "remember":
                 try ChatBox.write(call["memory"] as? String ?? "", to: "memory.json")
+                reply(nil, nil)
+            case "buzz":
+                Buzz.play(call["kind"] as? String ?? "")
                 reply(nil, nil)
             case "expand":
                 requestPresentationStyle(.expanded)

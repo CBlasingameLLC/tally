@@ -1,8 +1,5 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import hands from "../assets/hands.svg";
-import shakeDry from "../assets/shake-dry.svg";
-import shake from "../assets/shake.svg";
 import { DealTermsForm } from "../components/DealTermsForm";
 import { Header } from "../components/Header";
 import { Hero, toneClass } from "../components/Hero";
@@ -28,7 +25,8 @@ import {
   outgoingDealMessage,
 } from "../lib/deal";
 import { formatMoneyBrief } from "../lib/format";
-import { nativeExtras } from "../lib/platform";
+import { Art } from "../components/Art";
+import { feel } from "../lib/feel";
 
 /** The text that goes above the link, depending on where things stand. */
 function outgoingText(deal: Deal, name: string): string {
@@ -82,6 +80,7 @@ export function DealPage() {
 
   async function remove() {
     if (!confirm("Delete this negotiation? Anything already on the tab stays.")) return;
+    feel("trash");
     await deleteDeal(deal!.id!);
     navigate("/", { replace: true });
   }
@@ -168,7 +167,7 @@ function Table({
             <p>Hasn't answered yet.</p>
           )}
         </section>
-        <img className="sides-shake" src={shakeDry} alt="" />
+        <Art name="shake-dry" className="sides-shake" />
         <section className={`side me ${myMove ? "dim" : ""}`}>
           <div className="side-head">
             <h2>{mine.length === 0 ? "You" : deal.iLend ? "You'd lend" : "You want"}</h2>
@@ -204,10 +203,8 @@ function Table({
               <>
                 <button
                   className="btn primary big block"
-                  onClick={() => {
-                    nativeExtras()?.thump();
-                    void acceptDeal(deal.id!);
-                  }}
+                  data-feel="deal"
+                  onClick={() => acceptDeal(deal.id!)}
                 >
                   Shake on it
                 </button>
@@ -217,6 +214,7 @@ function Table({
                   </button>
                   <button
                     className="btn ink"
+                    data-feel="nope"
                     onClick={async () => {
                       await declineDeal(deal.id!);
                       onSend();
@@ -294,11 +292,11 @@ function ClosedDeal({
             </>
           }
         >
-          {agreed && <img className="hero-art shaking" src={shake} alt="" />}
+          {agreed && <Art name="shake" className="hero-art shaking" />}
         </Hero>
         {!agreed && (
           <div className="empty">
-            <img src={hands} alt="" style={{ filter: "grayscale(1)", opacity: 0.5 }} />
+            <Art name="hands" className="faded" />
             <p>Nothing went on either tab.</p>
           </div>
         )}

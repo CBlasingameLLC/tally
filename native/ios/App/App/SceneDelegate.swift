@@ -13,5 +13,17 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.rootViewController = MainViewController()
         window.makeKeyAndVisible()
         self.window = window
+        PhonePlugin.opened = connectionOptions.urlContexts.first.map { Self.path($0.url) }
+    }
+
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+        guard let url = contexts.first?.url else { return }
+        (window?.rootViewController as? MainViewController)?.open(Self.path(url))
+    }
+
+    /// spitshake://open/tab1-abc is the app's own open/tab1-abc. The web code
+    /// decides which of those it will go to (src/features/native.ts).
+    private static func path(_ url: URL) -> String {
+        (url.host ?? "") + url.path
     }
 }

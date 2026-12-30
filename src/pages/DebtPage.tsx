@@ -55,6 +55,10 @@ import {
   toDateInputValue,
   fromDateInputValue,
 } from "../lib/format";
+import { smooth } from "../lib/smooth";
+import { Segmented } from "../components/Segmented";
+import { feel, motionOk } from "../lib/feel";
+import { deleteAction, SwipeRow } from "../components/SwipeRow";
 
 export function DebtPage() {
   const { id } = useParams();
@@ -91,6 +95,7 @@ export function DebtPage() {
 
   async function remove() {
     if (confirm("Delete this debt and its payments? This can't be undone.")) {
+      feel("trash");
       await deleteDebt(debtId!);
       navigate(-1);
     }
@@ -98,6 +103,7 @@ export function DebtPage() {
 
   /** Save a payment; on an agreed debt, follow up by telling the other person. */
   async function recordPayment(amountCents: number, date: number, note?: string) {
+    feel("paid");
     if (!debt!.uid) {
       await addPayment(debtId!, amountCents, date, note);
       return;
@@ -206,25 +212,28 @@ export function DebtPage() {
 
         <div className="section-title">Payments</div>
         {counted.length > 0 ? (
-          <div className="list">
+          <div className="list" ref={smooth}>
             {counted.map((p) => (
-              <div className="row" key={p.id}>
-                <span className="grow">
-                  <span className="title">{formatMoney(p.amountCents, currency)}</span>
-                  <br />
-                  <span className="meta">
-                    {formatDate(p.date)}
-                    {p.note ? ` · ${p.note}` : ""}
+              <SwipeRow key={p.id} actions={[deleteAction(() => deletePayment(p.id!))]}>
+                <div className="row">
+                  <span className="grow">
+                    <span className="title">{formatMoney(p.amountCents, currency)}</span>
+                    <br />
+                    <span className="meta">
+                      {formatDate(p.date)}
+                      {p.note ? ` · ${p.note}` : ""}
+                    </span>
                   </span>
-                </span>
-                <button
-                  className="btn ghost danger"
-                  aria-label="Delete payment"
-                  onClick={() => p.id && deletePayment(p.id)}
-                >
-                  <Icon name="close" size={18} />
-                </button>
-              </div>
+                  <button
+                    className="btn ghost danger"
+                    aria-label="Delete payment"
+                    data-feel="trash"
+                    onClick={() => p.id && deletePayment(p.id)}
+                  >
+                    <Icon name="close" size={18} />
+                  </button>
+                </div>
+              </SwipeRow>
             ))}
           </div>
         ) : (
@@ -371,22 +380,15 @@ function EditDebtModal({ debt, onClose }: { debt: Debt; onClose: () => void }) {
       )}
       <div className="field">
         <label>Direction</label>
-        <div className="segmented">
-          <button
-            type="button"
-            className={direction === "owedToMe" ? "active" : ""}
-            onClick={() => setDirection("owedToMe")}
-          >
-            They owe me
-          </button>
-          <button
-            type="button"
-            className={direction === "iOwe" ? "active" : ""}
-            onClick={() => setDirection("iOwe")}
-          >
-            I owe them
-          </button>
-        </div>
+        <Segmented
+          label="Who owes who"
+          value={direction}
+          options={[
+            { value: "owedToMe", label: "They owe me" },
+            { value: "iOwe", label: "I owe them" },
+          ]}
+          onChange={setDirection}
+        />
       </div>
       <div className="field-row">
         <div className="field">
@@ -434,18 +436,16 @@ function EditDebtModal({ debt, onClose }: { debt: Debt; onClose: () => void }) {
       </div>
       <div className="field">
         <label>Interest</label>
-        <div className="segmented">
-          {(["none", "simple", "compound"] as InterestType[]).map((t) => (
-            <button
-              type="button"
-              key={t}
-              className={interestType === t ? "active" : ""}
-              onClick={() => setInterestType(t)}
-            >
-              {t[0].toUpperCase() + t.slice(1)}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Interest"
+          value={interestType}
+          options={[
+            { value: "none", label: "None" },
+            { value: "simple", label: "Simple" },
+            { value: "compound", label: "Compound" },
+          ]}
+          onChange={setInterestType}
+        />
       </div>
       {interestType !== "none" && (
         <div className="field-row">
@@ -538,47 +538,61 @@ function RemindersCard({ debtId }: { debtId: number }) {
       </div>
 
       {reminders && reminders.length > 0 ? (
-        <div className="list" style={{ marginTop: 10 }}>
+        <div className="list" ref={smooth} style={{ marginTop: 10 }}>
           {reminders.map((r) => {
             const status = reminderStatus(r.dueDate);
             const recurrence = normalizeRecurrence(r.recurrence);
             return (
-              <div className="row" key={r.id}>
-                <span className="grow">
-                  <span
-                    className="title"
-                    style={
-                      status === "overdue"
-                        ? { color: "var(--negative)" }
-                        : undefined
-                    }
+              <SwipeRow
+                key={r.id}
+                actions={[
+                  {
+                    label: recurrence === "none" ? "Done" : "Next",
+                    icon: "check",
+                    tone: "go",
+                    onAction: () => completeReminder(r.id!),
+                  },
+                  deleteAction(() => deleteReminder(r.id!)),
+                ]}
+              >
+                <div className="row">
+                  <span className="grow">
+                    <span
+                      className="title"
+                      style={
+                        status === "overdue"
+                          ? { color: "var(--negative)" }
+                          : undefined
+                      }
+                    >
+                      {describeDue(r.dueDate)}
+                    </span>
+                    <br />
+                    <span className="meta">
+                      {formatDate(r.dueDate)}
+                      {recurrence !== "none"
+                        ? ` · ${recurrenceLabel(recurrence).toLowerCase()}`
+                        : ""}
+                    </span>
+                  </span>
+                  <button
+                    className="btn ghost"
+                    aria-label="Mark reminder done"
+                    title={recurrence === "none" ? "Dismiss" : "Advance to next"}
+                    onClick={() => r.id && completeReminder(r.id)}
                   >
-                    {describeDue(r.dueDate)}
-                  </span>
-                  <br />
-                  <span className="meta">
-                    {formatDate(r.dueDate)}
-                    {recurrence !== "none"
-                      ? ` · ${recurrenceLabel(recurrence).toLowerCase()}`
-                      : ""}
-                  </span>
-                </span>
-                <button
-                  className="btn ghost"
-                  aria-label="Mark reminder done"
-                  title={recurrence === "none" ? "Dismiss" : "Advance to next"}
-                  onClick={() => r.id && completeReminder(r.id)}
-                >
-                  <Icon name="check" size={18} />
-                </button>
-                <button
-                  className="btn ghost danger"
-                  aria-label="Delete reminder"
-                  onClick={() => r.id && deleteReminder(r.id)}
-                >
-                  <Icon name="close" size={18} />
-                </button>
-              </div>
+                    <Icon name="check" size={18} />
+                  </button>
+                  <button
+                    className="btn ghost danger"
+                    aria-label="Delete reminder"
+                    data-feel="trash"
+                    onClick={() => r.id && deleteReminder(r.id)}
+                  >
+                    <Icon name="close" size={18} />
+                  </button>
+                </div>
+              </SwipeRow>
             );
           })}
         </div>
@@ -625,18 +639,16 @@ function AddReminderModal({
       </div>
       <div className="field">
         <label>Repeat</label>
-        <div className="segmented">
-          {(["none", "weekly", "monthly"] as Recurrence[]).map((r) => (
-            <button
-              type="button"
-              key={r}
-              className={recurrence === r ? "active" : ""}
-              onClick={() => setRecurrence(r)}
-            >
-              {r === "none" ? "Once" : r[0].toUpperCase() + r.slice(1)}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Repeat"
+          value={recurrence}
+          options={[
+            { value: "none", label: "Once" },
+            { value: "weekly", label: "Weekly" },
+            { value: "monthly", label: "Monthly" },
+          ]}
+          onChange={setRecurrence}
+        />
       </div>
       <p className="muted" style={{ fontSize: "0.8rem" }}>
         Reminders show up in the app. Turn on notifications in Settings to also
@@ -660,9 +672,7 @@ function ForgiveAction({ debtId }: { debtId: number }) {
   const firedRef = useRef(false);
 
   function start() {
-    const reducedMotion =
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    if (reducedMotion) {
+    if (!motionOk()) {
       setDebtStatus(debtId, "forgiven");
       return;
     }
@@ -709,7 +719,7 @@ function ForgiveAction({ debtId }: { debtId: number }) {
   }
 
   return (
-    <button className="btn block" onClick={start}>
+    <button className="btn block" data-feel="trash" onClick={start}>
       Forgive debt
     </button>
   );
@@ -841,7 +851,7 @@ function PaymentPlanModal({
         over {n} month{n === 1 ? "" : "s"} · total{" "}
         {formatMoney(totalPaid, currency)}
       </p>
-      <div className="list" style={{ marginTop: 10 }}>
+      <div className="list" ref={smooth} style={{ marginTop: 10 }}>
         {schedule.map((inst) => (
           <div className="row" key={inst.index}>
             <span className="grow">

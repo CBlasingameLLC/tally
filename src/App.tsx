@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { Route, Routes, useLocation } from "react-router-dom";
+import { Route, useLocation } from "react-router-dom";
+import { Pages } from "./components/Pages";
 import { Home } from "./pages/Home";
 import { PersonPage } from "./pages/PersonPage";
 import { DebtPage } from "./pages/DebtPage";
@@ -21,6 +22,10 @@ import {
   updateSettings,
   useSettings,
 } from "./features/settings";
+import { useUnlock } from "./features/unlock";
+import { UnlockPage } from "./pages/UnlockPage";
+import { setFeel } from "./lib/feel";
+import { applyPalette } from "./lib/palettes";
 import { dueReminders } from "./features/reminders/api";
 import { postDueRepeats } from "./features/repeats/api";
 import {
@@ -50,6 +55,14 @@ export default function App() {
     if (settings) applyTheme(settings.theme);
   }, [settings?.theme]);
 
+  const { owned } = useUnlock();
+  const palette = owned ? settings?.palette : undefined;
+  useEffect(() => applyPalette(palette), [palette]);
+
+  useEffect(() => {
+    setFeel({ sounds: settings?.sounds, buzzes: settings?.buzzes });
+  }, [settings?.sounds, settings?.buzzes]);
+
   // On open, nudge the user about anything due — but only if they've opted into
   // notifications. Reminders always appear in-app regardless (see Home).
   useEffect(() => {
@@ -72,20 +85,21 @@ export default function App() {
 
   return (
     <>
-      <Routes>
+      <Pages>
         <Route path="/" element={<Home />} />
         <Route path="/person/:id" element={<PersonPage />} />
         <Route path="/debt/:id" element={<DebtPage />} />
         <Route path="/groups" element={<TripsPage />} />
         <Route path="/group/:id" element={<TripDetailPage />} />
         <Route path="/stats" element={<StatsPage />} />
+        <Route path="/unlock" element={<UnlockPage />} />
         <Route path="/currency" element={<CurrencyPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/deal/new" element={<NewDealPage />} />
         <Route path="/deal/:id" element={<DealPage />} />
         <Route path="/split/:id" element={<SplitPage />} />
         <Route path="/open/:code" element={<OpenPage />} />
-      </Routes>
+      </Pages>
 
       {needsAck && (
         <Modal title={`Welcome to ${APP_NAME}`}>

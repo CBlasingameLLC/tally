@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import hands from "../assets/hands.svg";
 import { Icon } from "../components/Icon";
 import { Header } from "../components/Header";
 import { Modal } from "../components/Modal";
@@ -15,6 +14,8 @@ import {
 import { formatMoney } from "../lib/format";
 import { ME_ID } from "../db/models";
 import type { Trip } from "../db/models";
+import { smooth } from "../lib/smooth";
+import { Art } from "../components/Art";
 
 function TripRow({ trip }: { trip: Trip }) {
   const nets = useTripParticipantNets(trip.id);
@@ -63,14 +64,14 @@ export function TripsPage() {
       <Header title="Groups" back />
       <main className="app-main">
         {trips && trips.length > 0 ? (
-          <div className="list">
+          <div className="list" ref={smooth}>
             {trips.map((t) => (
               <TripRow key={t.id} trip={t} />
             ))}
           </div>
         ) : (
           <div className="empty">
-            <img src={hands} alt="" />
+            <Art name="hands" />
             <p>No groups yet.</p>
             <p className="muted">
               Start one to split costs across a group — "Mexico Trip," a

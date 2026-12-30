@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Roll } from "./Roll";
 
 /** Whose color a page takes. Blue is mine, orange is theirs. Put it on the
  *  page's `.app` so its header and hero match. */
@@ -31,7 +32,7 @@ export function Hero({ net, over, sub, struck, children }: Props) {
         className={`net ${/\d/.test(net) ? (net.length > 8 ? "long" : "") : "words"}`}
         style={struck ? { textDecoration: "line-through", opacity: 0.6 } : undefined}
       >
-        {net}
+        <Roll text={net} />
       </div>
       {sub && <div className="sub">{sub}</div>}
       {children}

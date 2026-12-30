@@ -29,7 +29,7 @@ export type BackupReceipt = Omit<Receipt, "imageBlob"> & {
 
 const BACKUP_VERSION = 4;
 
-export interface TallyBackup {
+export interface Backup {
   format: "tally-backup";
   version: number;
   exportedAt: number;
@@ -66,7 +66,7 @@ function decodeReceipt({ imageType, imageBase64, ...rest }: BackupReceipt): Rece
 }
 
 /** Without photos it's small enough to save after every change. */
-export async function buildBackup({ photos = true } = {}): Promise<TallyBackup> {
+export async function buildBackup({ photos = true } = {}): Promise<Backup> {
   const [people, debts, payments, reminders, settings, trips, tripExpenses, tripSettlements, receipts, deals, splits, favors, repeats] =
     await Promise.all([
       db.people.toArray(),
@@ -122,11 +122,11 @@ export async function downloadBackup(): Promise<void> {
   URL.revokeObjectURL(url);
 }
 
-function isBackup(value: unknown): value is TallyBackup {
+function isBackup(value: unknown): value is Backup {
   return (
     typeof value === "object" &&
     value !== null &&
-    (value as TallyBackup).format === "tally-backup"
+    (value as Backup).format === "tally-backup"
   );
 }
 

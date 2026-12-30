@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { balanceHistory, lifetimeTotals } from "../src/lib/stats";
-import type { Debt } from "../src/db/models";
+import { balanceHistory, lifetimeTotals, superlatives } from "../src/lib/stats";
+import type { Deal, Debt } from "../src/db/models";
 
 const DAY = 86_400_000;
 
@@ -145,5 +145,97 @@ describe("balanceHistory", () => {
 
   it("returns an empty series for no debts", () => {
     expect(balanceHistory([])).toEqual([]);
+  });
+});
+
+describe("superlatives", () => {
+  const now = 100 * DAY;
+  const deal = (overrides: Partial<Deal>, ...amounts: number[]): Deal => ({
+    uid: "d",
+    personId: 1,
+    iLend: true,
+    status: "agreed",
+    rounds: amounts.map((amountCents, i) => ({
+      by: i % 2 ? "me" : "them",
+      terms: { amountCents, currency: "USD", interestType: "none" },
+      at: i,
+    })),
+    createdAt: 0,
+    updatedAt: 0,
+    ...overrides,
+  });
+  const facts = (debts: Debt[], deals: Deal[] = []) =>
+    superlatives({ debts: debts.map((debt) => ({ debt, payments: [] })), deals }, now);
+  const find = (kind: string, ...args: Parameters<typeof facts>) =>
+    facts(...args).find((f) => f.kind === kind);
+
+  it("has nothing to say about an empty ledger", () => {
+    expect(facts([])).toEqual([]);
+  });
+
+  it("names the biggest tab, whichever way it goes", () => {
+    const small = makeDebt({ id: 1, direction: "owedToMe", principalCents: 900, openedAt: now });
+    const big = makeDebt({ id: 2, personId: 7, direction: "iOwe", principalCents: 5_000, openedAt: now });
+    expect(find("biggestTab", [small, big])).toMatchObject({ personId: 7, cents: 5_000, iOwe: true });
+  });
+
+  it("averages how fast each person pays, and skips what was forgiven", () => {
+    const paid = (id: number, personId: number, days: number) =>
+      makeDebt({
+        id,
+        personId,
+        direction: "owedToMe",
+        principalCents: 100,
+        openedAt: 0,
+        status: "settled",
+        settledAt: days * DAY,
+      });
+    const forgiven = makeDebt({
+      id: 9,
+      personId: 3,
+      direction: "owedToMe",
+      principalCents: 100,
+      openedAt: 0,
+      status: "forgiven",
+      forgivenAt: 0,
+    });
+    // Person 1 once paid in a day, but averages 5.5. Person 2 always takes 4.
+    expect(
+      find("fastestPayer", [paid(1, 1, 1), paid(2, 1, 10), paid(3, 2, 4), forgiven]),
+    ).toMatchObject({ personId: 2, days: 4 });
+  });
+
+  it("finds the oldest tab still open, once it's a day old", () => {
+    const open = (id: number, day: number) =>
+      makeDebt({ id, direction: "owedToMe", principalCents: 100, openedAt: day * DAY });
+    expect(find("longestTab", [open(1, 60), open(2, 90)])).toMatchObject({ days: 40 });
+    expect(find("longestTab", [open(1, 100)])).toBeUndefined();
+  });
+
+  it("counts a haggle as won in whichever direction helps me", () => {
+    // They wanted $60 from me and settled for $45.
+    expect(find("bestHaggle", [], [deal({}, 6_000, 4_500)])).toMatchObject({ cents: 1_500 });
+    // Borrowing, I got from $20 up to $30.
+    expect(find("bestHaggle", [], [deal({ iLend: false }, 2_000, 3_000)])).toMatchObject({ cents: 1_000 });
+    expect(find("bestHaggle", [], [deal({}, 4_500, 6_000)])).toBeUndefined();
+    expect(find("bestHaggle", [], [deal({ status: "declined" }, 6_000, 100)])).toBeUndefined();
+    expect(find("bestHaggle", [], [deal({}, 6_000)])).toBeUndefined();
+  });
+
+  it("adds up who gets let off the hook", () => {
+    const off = (id: number, personId: number, cents: number) =>
+      makeDebt({
+        id,
+        personId,
+        direction: "owedToMe",
+        principalCents: cents,
+        openedAt: 0,
+        status: "forgiven",
+        forgivenAt: DAY,
+      });
+    expect(find("softSpot", [off(1, 1, 300), off(2, 1, 300), off(3, 2, 500)])).toMatchObject({
+      personId: 1,
+      cents: 600,
+    });
   });
 });

@@ -1,4 +1,4 @@
-// Domain models for Tally.
+// Domain models.
 //
 // Money is ALWAYS stored as an integer number of cents to avoid floating-point
 // drift. Interest rates are stored as decimals (0.05 === 5% per year).
@@ -317,4 +317,11 @@ export interface Settings {
   /** Where friends can pay me; included in nudges. */
   myHandles?: PayHandles;
   fxCache?: FxCache;
+  /** Missing means on, for both. */
+  sounds?: boolean;
+  buzzes?: boolean;
+  /** One of lib/palettes.ts. Only used with the unlock. */
+  palette?: string;
+  /** Wear the home screen icon that goes with the palette. */
+  matchIcon?: boolean;
 }

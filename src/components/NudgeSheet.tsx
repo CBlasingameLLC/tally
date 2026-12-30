@@ -6,6 +6,8 @@ import { buildFavorNudge, buildNudge, NUDGE_TONES, nudgeCount, type NudgeTone } 
 import { payLines } from "../lib/payLinks";
 import { canShare, shareText } from "../lib/platform";
 import { Modal } from "./Modal";
+import { Segmented } from "./Segmented";
+import { feel } from "../lib/feel";
 
 interface Props {
   name: string;
@@ -50,6 +52,7 @@ export function NudgeSheet({ name, amountCents, currency, description, favor, on
 
   async function send() {
     const result = await shareText(text);
+    if (result === "shared" || result === "copied") feel("send");
     if (result === "shared") onClose();
     else if (result === "copied") setStatus("Copied. Paste it into your chat.");
     else if (result === "failed") setStatus("Couldn't open sharing. Select the text and copy it.");
@@ -58,18 +61,12 @@ export function NudgeSheet({ name, amountCents, currency, description, favor, on
   return (
     <Modal title={`Nudge ${name}`} onClose={onClose}>
       <div className="stack">
-        <div className="segmented">
-          {NUDGE_TONES.map((t) => (
-            <button
-              type="button"
-              key={t.tone}
-              className={tone === t.tone ? "active" : ""}
-              onClick={() => pick(t.tone, 0)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Tone"
+          value={tone}
+          options={NUDGE_TONES.map((t) => ({ value: t.tone, label: t.label }))}
+          onChange={(next) => pick(next, 0)}
+        />
         <div className="field" style={{ marginBottom: 0 }}>
           <label htmlFor="nudge-text">Message</label>
           <textarea

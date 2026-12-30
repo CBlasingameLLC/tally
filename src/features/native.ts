@@ -7,11 +7,13 @@ import { db } from "../db/db";
 import { APP_NAME } from "../lib/brand";
 import type { ChatEvent } from "../lib/chat";
 import { buildBackup, restoreBackup } from "../lib/export";
+import { setFeelPlayer } from "../lib/feel";
 import { setOcrProvider, type OcrTextBox } from "../lib/ocr";
-import { setNativeExtras } from "../lib/platform";
+import { nativeExtras, setNativeExtras } from "../lib/platform";
 import { setReminderScheduler } from "../lib/reminders";
 import { buildSnapshot, playChatEvents } from "./chat";
 import { syncAllNativeReminders } from "./reminders/api";
+import { setUnlock } from "./unlock";
 
 interface PhoneCalls {
   recognizeText(o: { image: string }): Promise<{ boxes: OcrTextBox[] }>;
@@ -20,8 +22,15 @@ interface PhoneCalls {
   cancelReminder(o: { id: number }): Promise<void>;
   shareText(o: { text: string }): Promise<{ completed: boolean }>;
   shareFile(o: { name: string; contents: string }): Promise<void>;
-  thump(): Promise<void>;
+  feel(o: { sound?: string; buzz?: string }): Promise<void>;
   statusBar(o: { light: boolean }): Promise<void>;
+  setIcon(o: { name?: string }): Promise<void>;
+  /** Whether The Full Shake is ours, and what it costs if the store answered. */
+  unlockStatus(): Promise<{ owned: boolean; price?: string }>;
+  buyUnlock(): Promise<{ result: "bought" | "pending" | "cancelled" }>;
+  restoreUnlock(): Promise<{ owned: boolean }>;
+  /** The spitshake:// link that opened the app, once. */
+  openedTo(): Promise<{ path?: string }>;
   writeSnapshot(o: { json: string }): Promise<void>;
   /** Oldest first. */
   readEvents(): Promise<{ events: { file: string; json: string }[] }>;
@@ -83,6 +92,22 @@ function keepCopy(): void {
   });
 }
 
+/** Go where a spitshake:// link points. Anyone can make one, so it only reaches
+ *  the two screens meant for it, and neither does anything until it's tapped. */
+function goTo(path: string | undefined): void {
+  if (path && /^(unlock|open\/tab1-[\w-]+)$/.test(path)) location.hash = `#/${path}`;
+}
+
+declare global {
+  interface Window {
+    /** Called by Swift when a purchase lands from somewhere else: a parent
+     *  approved it, or it was refunded. */
+    onUnlock?: (owned: boolean) => void;
+    /** Called by Swift when a link opens the app while it's running. */
+    onOpen?: (path: string) => void;
+  }
+}
+
 let lastLight: boolean | undefined;
 
 /** Take in what happened in Messages. Files are cleared only after they've been
@@ -121,6 +146,7 @@ export function startNative(): void {
     },
     cancel: (id) => phone.cancelReminder({ id }),
   });
+  setFeelPlayer((sound, buzz) => void phone.feel({ sound, buzz }));
   setNativeExtras({
     shareText: async (text) => (await phone.shareText({ text })).completed,
     shareFile: (name, contents) => phone.shareFile({ name, contents }),
@@ -128,7 +154,20 @@ export function startNative(): void {
       const { image } = await phone.scanReceipt();
       return image ? toBlob(image, "image/jpeg") : undefined;
     },
-    thump: () => void phone.thump(),
+    shop: {
+      refresh: async () => setUnlock(await phone.unlockStatus()),
+      buy: async () => {
+        const { result } = await phone.buyUnlock();
+        if (result === "bought") setUnlock({ owned: true });
+        return result;
+      },
+      restore: async () => {
+        const { owned } = await phone.restoreUnlock();
+        setUnlock({ owned });
+        return owned;
+      },
+    },
+    setIcon: (name) => phone.setIcon({ name }),
     matchStatusBar: (header) => {
       const [r, g, b] = (getComputedStyle(header).color.match(/[\d.]+/g) ?? []).map(Number);
       const light = r + g + b > 382;
@@ -137,6 +176,13 @@ export function startNative(): void {
       void phone.statusBar({ light });
     },
   });
+
+  window.onUnlock = (owned) => setUnlock({ owned });
+  window.onOpen = goTo;
+  void phone.openedTo().then(({ path }) => goTo(path));
+  nativeExtras()!
+    .shop.refresh()
+    .catch((err) => console.error(err));
 
   // In this order: a lost ledger has to be back before anything is added to it.
   catchingUp = bringBackLostLedger()

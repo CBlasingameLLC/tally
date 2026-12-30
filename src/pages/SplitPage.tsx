@@ -32,6 +32,7 @@ import {
   toDateInputValue,
 } from "../lib/format";
 import { shareBreakdown, splitProblem, splitShares, splitTotalCents } from "../lib/split";
+import { feel } from "../lib/feel";
 
 export function SplitPage() {
   const { id } = useParams();
@@ -148,6 +149,7 @@ function DraftSplit({ split, options }: { split: Split; options: ParticipantOpti
   async function post() {
     try {
       await postSplit(id);
+      feel("paid");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't add it to the tab.");
     }
@@ -155,6 +157,7 @@ function DraftSplit({ split, options }: { split: Split; options: ParticipantOpti
 
   async function remove() {
     if (!confirm("Delete this receipt?")) return;
+    feel("trash");
     await deleteSplit(id);
     navigate("/", { replace: true });
   }
@@ -384,6 +387,7 @@ function PostedSplit({ split, options }: { split: Split; options: ParticipantOpt
     ) {
       return;
     }
+    feel("trash");
     await deleteSplit(split.id!);
     navigate("/", { replace: true });
   }

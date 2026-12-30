@@ -10,6 +10,9 @@ import {
 } from "../lib/format";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
+import { smooth } from "../lib/smooth";
+import { Segmented } from "./Segmented";
+import { feel } from "../lib/feel";
 
 const EVERY: Record<Repeat["every"], string> = {
   weekly: "week",
@@ -24,6 +27,7 @@ export function RepeatsCard({ personId, name }: { personId: number; name: string
 
   async function stop(repeat: Repeat) {
     if (confirm(`Stop adding ${repeat.description}? What's already on the tab stays.`)) {
+      feel("trash");
       await deleteRepeat(repeat.id!);
     }
   }
@@ -31,7 +35,7 @@ export function RepeatsCard({ personId, name }: { personId: number; name: string
   return (
     <>
       <div className="section-title">Repeats</div>
-      <div className="list">
+      <div className="list" ref={smooth}>
         {repeats.map((repeat) => (
           <div className="row" key={repeat.id}>
             <span className="avatar">
@@ -105,22 +109,15 @@ export function AddRepeatModal({
     <Modal title="Add something that repeats" onClose={onClose}>
       <form onSubmit={save}>
         <div className="field">
-          <div className="segmented">
-            <button
-              type="button"
-              className={direction === "owedToMe" ? "active" : ""}
-              onClick={() => setDirection("owedToMe")}
-            >
-              {name} owes me
-            </button>
-            <button
-              type="button"
-              className={direction === "iOwe" ? "active" : ""}
-              onClick={() => setDirection("iOwe")}
-            >
-              I owe {name}
-            </button>
-          </div>
+          <Segmented
+            label="Who owes who"
+            value={direction}
+            options={[
+              { value: "owedToMe", label: `${name} owes me` },
+              { value: "iOwe", label: `I owe ${name}` },
+            ]}
+            onChange={setDirection}
+          />
         </div>
         <div className="field">
           <label htmlFor="repeat-what">What for?</label>
@@ -146,18 +143,15 @@ export function AddRepeatModal({
         </div>
         <div className="field">
           <label>Every</label>
-          <div className="segmented">
-            {(Object.keys(EVERY) as Repeat["every"][]).map((e) => (
-              <button
-                type="button"
-                key={e}
-                className={every === e ? "active" : ""}
-                onClick={() => setEvery(e)}
-              >
-                {EVERY[e][0].toUpperCase() + EVERY[e].slice(1)}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="How often"
+            value={every}
+            options={(Object.keys(EVERY) as Repeat["every"][]).map((value) => ({
+              value,
+              label: EVERY[value][0].toUpperCase() + EVERY[value].slice(1),
+            }))}
+            onChange={setEvery}
+          />
         </div>
         <div className="field">
           <label htmlFor="repeat-start">First one on</label>

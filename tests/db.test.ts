@@ -186,7 +186,7 @@ describe("backup", () => {
 
   it("leaves data alone when a file isn't usable", async () => {
     await addPerson("Alex");
-    await expect(restoreBackup("{}")).rejects.toThrow("isn't a Tally backup");
+    await expect(restoreBackup("{}")).rejects.toThrow("isn't a Spitshake backup");
     const newer = { ...(await buildBackup()), version: 99 };
     await expect(restoreBackup(JSON.stringify(newer))).rejects.toThrow("newer version");
     expect(await db.people.count()).toBe(1);
