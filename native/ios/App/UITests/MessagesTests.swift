@@ -15,13 +15,14 @@ final class MessagesTests: XCTestCase {
         // Opening the app once is what adds it to Messages.
         app.launch()
         press(app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Got it'")).firstMatch)
+        let name = app.label
         look("1-app")
 
         messages.launch()
         dismissIntroduction()
         press(messages.cells.firstMatch)
         press(messages.buttons["add"])
-        let entry = messages.descendants(matching: .any).matching(NSPredicate(format: "label == %@", app.label)).firstMatch
+        let entry = messages.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
         if !entry.exists { messages.swipeUp() }
         press(entry)
 
