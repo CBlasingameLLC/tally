@@ -7,8 +7,9 @@ import { DealTermsForm } from "../components/DealTermsForm";
 import { Header } from "../components/Header";
 import { Hero, toneClass } from "../components/Hero";
 import { Modal } from "../components/Modal";
+import { Offer } from "../components/Offer";
 import { ShareSheet } from "../components/ShareSheet";
-import type { Deal, DealRound } from "../db/models";
+import type { Deal } from "../db/models";
 import {
   acceptDeal,
   counterDeal,
@@ -26,6 +27,7 @@ import {
   outgoingDealMessage,
 } from "../lib/deal";
 import { formatMoneyBrief } from "../lib/format";
+import { nativeExtras } from "../lib/platform";
 
 /** The text that goes above the link, depending on where things stand. */
 function outgoingText(deal: Deal, name: string): string {
@@ -38,25 +40,6 @@ function outgoingText(deal: Deal, name: string): string {
   return deal.iLend
     ? `${name}, I can spot you${what}: ${summary}. Deal?`
     : `${name}, can you spot me${what}? ${summary}. Deal?`;
-}
-
-/** One person's latest offer, big enough to argue about. */
-function Offer({ round, before }: { round: DealRound; before?: DealRound }) {
-  const { terms } = round;
-  const amount = formatMoneyBrief(terms.amountCents, terms.currency);
-  const was = before && formatMoneyBrief(before.terms.amountCents, before.terms.currency);
-  return (
-    <div className="offer">
-      <div className={`ask ${amount.length > 6 ? "long" : ""}`}>{amount}</div>
-      {was && was !== amount && <s aria-label={`was ${was}`}>{was}</s>}
-      <ul>
-        {describeExtras(terms).map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
-      {round.note && <p className="say">{round.note}</p>}
-    </div>
-  );
 }
 
 /** Every round so far, for when it's gone back and forth enough to lose track. */
@@ -220,7 +203,10 @@ function Table({
               <>
                 <button
                   className="btn primary big block"
-                  onClick={() => acceptDeal(deal.id!)}
+                  onClick={() => {
+                    nativeExtras()?.thump();
+                    void acceptDeal(deal.id!);
+                  }}
                 >
                   Shake on it
                 </button>

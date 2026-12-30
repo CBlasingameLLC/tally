@@ -23,6 +23,15 @@ export async function addSharedPayment(
   });
 }
 
+/** Catch this phone up on "I sent it" said from iMessage. Safe to repeat. */
+export async function recordSentPayment(debt: Debt, message: PaymentMessage): Promise<void> {
+  if (await db.payments.where("uid").equals(message.paymentUid).first()) return;
+  await addPayment(debt.id!, message.amountCents, message.date, message.note, {
+    uid: message.paymentUid,
+    pending: true,
+  });
+}
+
 /** The link that tells the other person about a payment. */
 export function paymentMessage(
   debt: Debt,

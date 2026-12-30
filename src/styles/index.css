@@ -1129,3 +1129,37 @@ a.btn.block {
 .chip:disabled {
   cursor: default;
 }
+
+/* ---------- Inside Messages ---------- */
+.in-chat .app-main {
+  padding-bottom: calc(var(--safe-bottom) + 20px);
+}
+.in-chat .app-main:has(.tally-bar) {
+  padding-bottom: 0;
+}
+.in-chat .hero {
+  padding-top: 14px;
+}
+.in-chat .hero .net {
+  font-size: clamp(2.2rem, 12vw, 3.4rem);
+}
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.chat-head h1 {
+  font-size: 1.45rem;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+.text-btn {
+  appearance: none;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 10px 4px;
+  text-decoration: underline;
+  cursor: pointer;
+}

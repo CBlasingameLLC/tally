@@ -14,6 +14,7 @@ import { APP_NAME } from "../lib/brand";
 import { CURRENCIES } from "../lib/currency";
 import { downloadBackup, restoreBackup } from "../lib/export";
 import {
+  isNativePlatform,
   requestWebNotificationPermission,
   webNotificationPermission,
 } from "../lib/platform";
@@ -110,9 +111,15 @@ export function SettingsPage() {
         <section className="card">
           <div className="section-title">Reminders</div>
           <p className="muted" style={{ marginTop: 0 }}>
-            Due reminders always show up inside the app. Turn on device
-            notifications to also get a heads-up when you open {APP_NAME}.
+            Due reminders always show up inside the app.
+            {!isNativePlatform() &&
+              ` Turn on device notifications to also get a heads-up when you open ${APP_NAME}.`}
           </p>
+          {isNativePlatform() && (
+            <p className="muted" style={{ margin: 0 }}>
+              They also buzz this phone at 9am on the day, even with the app closed.
+            </p>
+          )}
           {notifyPerm === "granted" && (
             <p className="muted" style={{ margin: 0 }}>
               ✓ Notifications are on for this device.
@@ -129,7 +136,7 @@ export function SettingsPage() {
               browser settings to use them.
             </p>
           )}
-          {notifyPerm === "unsupported" && (
+          {notifyPerm === "unsupported" && !isNativePlatform() && (
             <p className="muted" style={{ margin: 0 }}>
               This browser doesn&apos;t support notifications. Reminders still
               appear in the app.

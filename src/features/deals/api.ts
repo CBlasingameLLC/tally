@@ -1,7 +1,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../../db/db";
 import type { Deal, DealTerms, Debt } from "../../db/models";
-import { currentTerms, receiveDealMessage } from "../../lib/deal";
+import { currentTerms, receiveDealMessage, recordSentMessage } from "../../lib/deal";
 import type { DealMessage } from "../../lib/messages";
 import { newUid } from "../../lib/uid";
 import { linkSender } from "../identity";
@@ -212,6 +212,24 @@ export async function receiveDeal(
   message: DealMessage,
   personId: number,
 ): Promise<ReceivedDeal> {
+  const received = await applyDealMessage(message, personId, receiveDealMessage);
+  if (received.ok) await linkSender(personId, message.from);
+  return received;
+}
+
+/** Catch this phone up on a deal message I sent from iMessage. Safe to repeat. */
+export async function recordSentDeal(
+  message: DealMessage,
+  personId: number,
+): Promise<ReceivedDeal> {
+  return applyDealMessage(message, personId, recordSentMessage);
+}
+
+async function applyDealMessage(
+  message: DealMessage,
+  personId: number,
+  rules: typeof receiveDealMessage,
+): Promise<ReceivedDeal> {
   let agreedDebtId: number | undefined;
   const received = await db.transaction(
     "rw",
@@ -220,7 +238,7 @@ export async function receiveDeal(
     db.favors,
     async (): Promise<ReceivedDeal> => {
       const existing = await db.deals.where("uid").equals(message.dealUid).first();
-      const outcome = receiveDealMessage(existing, message);
+      const outcome = rules(existing, message);
       switch (outcome.result) {
         case "new": {
           const now = Date.now();
@@ -248,7 +266,6 @@ export async function receiveDeal(
       }
     },
   );
-  if (received.ok) await linkSender(personId, message.from);
   if (agreedDebtId !== undefined) await remindAboutDueDate(agreedDebtId);
   return received;
 }

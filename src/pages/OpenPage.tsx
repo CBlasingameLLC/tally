@@ -6,6 +6,7 @@ import shakeDry from "../assets/shake-dry.svg";
 import shake from "../assets/shake.svg";
 import { Header } from "../components/Header";
 import { Hero, toneClass, type Tone } from "../components/Hero";
+import { PickItems, pickedNames } from "../components/PickItems";
 import { SenderPicker, useSenderChoice } from "../components/SenderPicker";
 import { ShareSheet } from "../components/ShareSheet";
 import { db } from "../db/db";
@@ -32,7 +33,6 @@ import {
   type PicksMessage,
   type SplitMessage,
 } from "../lib/messages";
-import { picksCeilingCents, splitTotalCents } from "../lib/split";
 
 /** Where every link lands. Shows what it is and changes nothing until tapped. */
 export function OpenPage() {
@@ -372,94 +372,28 @@ function OpenClose({ message }: { message: CloseMessage }) {
 /** What a friend sees: no app or account needed, just tap what you had. */
 function OpenSplit({ message }: { message: SplitMessage }) {
   const settings = useSettings();
-  const guests = message.people.filter((p) => p.id !== 0);
-  const [who, setWho] = useState<number | undefined>(
-    () =>
-      (guests.length === 1
-        ? guests[0]
-        : guests.find((p) => p.name.toLowerCase() === settings?.myName?.toLowerCase())
-      )?.id,
-  );
-  const [picked, setPicked] = useState<string[]>([]);
-  const [sending, setSending] = useState(false);
-  const money = (cents: number) => formatMoney(cents, message.currency);
-
-  const toggle = (id: string) =>
-    setPicked((prev) => (prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]));
+  const [picks, setPicks] = useState<{ participantId: number; itemIds: string[] }>();
+  const from = message.from.name;
 
   return (
     <Frame title={message.title} tone="them">
-      <Hero
-        net="Pull yours over"
-        sub={`${message.from.name} is splitting ${money(splitTotalCents(message))} from ${formatDate(message.date)}. Tap everything you had, shared things too.`}
+      <PickItems
+        message={message}
+        myName={settings?.myName}
+        onSend={(participantId, itemIds) => setPicks({ participantId, itemIds })}
       />
-      {guests.length > 1 && (
-        <section className="card">
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label>Which one are you?</label>
-            <div className="chip-list">
-              {guests.map((p) => (
-                <button
-                  type="button"
-                  key={p.id}
-                  className={`chip ${who === p.id ? "active" : ""}`}
-                  aria-pressed={who === p.id}
-                  onClick={() => setWho(p.id)}
-                >
-                  {p.name}
-                </button>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-      <div className="list">
-        {message.items.map((item) => (
-          <button
-            type="button"
-            key={item.id}
-            className="pick"
-            aria-pressed={picked.includes(item.id)}
-            onClick={() => toggle(item.id)}
-          >
-            <b>{item.description}</b>
-            <span>{money(item.amountCents)}</span>
-          </button>
-        ))}
-      </div>
-      <div className="tally-bar">
-        <div className="total">
-          <span>
-            Your side, at most
-            <br />
-            <span className="hint">with tax and tip</span>
-          </span>
-          <b>{money(picksCeilingCents(message, picked))}</b>
-        </div>
-        <button
-          className="btn primary big block"
-          disabled={who === undefined || picked.length === 0}
-          onClick={() => setSending(true)}
-        >
-          {who === undefined ? "Say which one you are" : `Send to ${message.from.name}`}
-        </button>
-      </div>
-      {sending && who !== undefined && (
+      {picks && (
         <ShareSheet
-          title={`Send to ${message.from.name}`}
-          hint={`Opening it fills in your part of ${message.from.name}'s receipt.`}
-          text={`My stuff from ${message.title}: ${message.items
-            .filter((i) => picked.includes(i.id))
-            .map((i) => i.description)
-            .join(", ")}`}
+          title={`Send to ${from}`}
+          hint={`Opening it fills in your part of ${from}'s receipt.`}
+          text={`My stuff from ${message.title}: ${pickedNames(message, picks.itemIds)}`}
           message={(me): PicksMessage => ({
             kind: "picks",
             splitUid: message.splitUid,
             from: me,
-            participantId: who,
-            itemIds: picked,
+            ...picks,
           })}
-          onClose={() => setSending(false)}
+          onClose={() => setPicks(undefined)}
         />
       )}
     </Frame>

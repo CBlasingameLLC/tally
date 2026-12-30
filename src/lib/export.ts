@@ -4,6 +4,7 @@
 
 import { db } from "../db/db";
 import { APP_NAME } from "./brand";
+import { nativeExtras } from "./platform";
 import type {
   Deal,
   Debt,
@@ -101,18 +102,21 @@ export async function buildBackup(): Promise<TallyBackup> {
   };
 }
 
-/** Trigger a JSON file download in the browser. On native this is where the
- *  Capacitor Share/Filesystem path plugs in (Phase 5). */
+/** Save a JSON file: a download in the browser, the share sheet (Save to
+ *  Files, AirDrop) on iPhone, where a web view can't download. */
 export async function downloadBackup(): Promise<void> {
-  const backup = await buildBackup();
-  const blob = new Blob([JSON.stringify(backup, null, 2)], {
-    type: "application/json",
-  });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
+  const json = JSON.stringify(await buildBackup(), null, 2);
   const stamp = new Date().toISOString().slice(0, 10);
+  const name = `${APP_NAME.toLowerCase()}-backup-${stamp}.json`;
+  const native = nativeExtras();
+  if (native) {
+    await native.shareFile(name, json);
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+  const a = document.createElement("a");
   a.href = url;
-  a.download = `tally-backup-${stamp}.json`;
+  a.download = name;
   a.click();
   URL.revokeObjectURL(url);
 }

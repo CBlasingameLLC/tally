@@ -1,0 +1,8 @@
+{
+  "appId": "com.cblasingamellc.tally",
+  "appName": "Tally",
+  "webDir": "www",
+  "ios": {
+    "scheme": "App"
+  }
+}

@@ -1,7 +1,8 @@
-import { Icon } from "./Icon";
 import { useEffect, useRef, useState } from "react";
 import { shrinkImage } from "../lib/image";
 import { recognizeReceipt, type ExtractedReceipt } from "../lib/ocr";
+import { nativeExtras } from "../lib/platform";
+import { Icon } from "./Icon";
 
 export interface CapturedReceipt {
   blob: Blob;
@@ -19,6 +20,7 @@ interface Props {
  */
 export function ReceiptCapture({ onCapture }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const scanner = nativeExtras();
   const [busy, setBusy] = useState(false);
   const [thumbUrl, setThumbUrl] = useState<string>();
 
@@ -28,14 +30,12 @@ export function ReceiptCapture({ onCapture }: Props) {
     };
   }, [thumbUrl]);
 
-  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  async function read(photo: Blob) {
     setBusy(true);
     try {
       // Read text from the full-resolution photo, but only store a small copy.
-      const extracted = await recognizeReceipt(file);
-      const blob = await shrinkImage(file);
+      const extracted = await recognizeReceipt(photo);
+      const blob = await shrinkImage(photo);
       const url = URL.createObjectURL(blob);
       setThumbUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev);
@@ -44,8 +44,27 @@ export function ReceiptCapture({ onCapture }: Props) {
       onCapture({ blob, extracted });
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      await read(file);
+    } finally {
       e.target.value = "";
     }
+  }
+
+  async function scan() {
+    let photo: Blob | undefined;
+    try {
+      photo = await scanner!.scanReceipt();
+    } catch {
+      inputRef.current?.click(); // no document camera on this device
+    }
+    if (photo) await read(photo);
   }
 
   return (
@@ -55,12 +74,22 @@ export function ReceiptCapture({ onCapture }: Props) {
         <button
           type="button"
           className="btn with-icon"
-          onClick={() => inputRef.current?.click()}
+          onClick={() => (scanner ? scan() : inputRef.current?.click())}
           disabled={busy}
         >
           {!busy && !thumbUrl && <Icon name="camera" />}
           {busy ? "Reading…" : thumbUrl ? "Retake" : "Scan receipt"}
         </button>
+        {scanner && !thumbUrl && (
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => inputRef.current?.click()}
+            disabled={busy}
+          >
+            Use a photo
+          </button>
+        )}
         {thumbUrl && (
           <img
             src={thumbUrl}
@@ -80,7 +109,7 @@ export function ReceiptCapture({ onCapture }: Props) {
         ref={inputRef}
         type="file"
         accept="image/*"
-        capture="environment"
+        capture={scanner ? undefined : "environment"}
         hidden
         onChange={onFile}
       />

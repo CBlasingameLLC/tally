@@ -98,13 +98,44 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
+/** What the iPhone app adds. Registered by features/native.ts; never set on
+ *  the web, where each has a fallback. */
+export interface NativeExtras {
+  shareText(text: string): Promise<boolean>;
+  shareFile(name: string, contents: string): Promise<void>;
+  /** The system document camera. Resolves to nothing if they back out. */
+  scanReceipt(): Promise<Blob | undefined>;
+  /** A small thump when a deal is struck. */
+  thump(): void;
+  /** Keep the clock and battery readable over a header of this text color. */
+  matchStatusBar(header: HTMLElement): void;
+}
+
+let extras: NativeExtras | null = null;
+
+export function setNativeExtras(e: NativeExtras | null): void {
+  extras = e;
+}
+
+export function nativeExtras(): NativeExtras | null {
+  return extras;
+}
+
 export function canShare(): boolean {
+  if (extras) return true;
   return typeof navigator !== "undefined" && typeof navigator.share === "function";
 }
 
 /** Open the system share sheet with some text, or copy it where there isn't
  *  one. The user picks who it goes to and sends it themselves. */
 export async function shareText(text: string): Promise<ShareResult> {
+  if (extras) {
+    try {
+      return (await extras.shareText(text)) ? "shared" : "cancelled";
+    } catch {
+      return (await copyText(text)) ? "copied" : "failed";
+    }
+  }
   if (canShare()) {
     try {
       await navigator.share({ text });

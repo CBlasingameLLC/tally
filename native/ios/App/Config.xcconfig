@@ -1,0 +1,17 @@
+// Everything that names or numbers the app, in one place. The iMessage
+// extension follows along.
+//
+// APP_DISPLAY_NAME must match APP_NAME in src/lib/brand.ts (a test checks).
+// APP_BUNDLE_ID can't change once a build has been uploaded to the App Store.
+
+APP_DISPLAY_NAME = Tally
+APP_BUNDLE_ID = com.cblasingamellc.tally
+MARKETING_VERSION = 1.0
+CURRENT_PROJECT_VERSION = 1
+
+// The 10-character Team ID from developer.apple.com > Membership. Or leave it
+// empty and pick your team in Xcode, under Signing & Capabilities.
+DEVELOPMENT_TEAM =
+
+// The folder the app and its iMessage extension share.
+APP_GROUP = group.$(APP_BUNDLE_ID)

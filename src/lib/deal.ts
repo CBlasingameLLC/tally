@@ -103,6 +103,26 @@ export function receiveDealMessage(
   };
 }
 
+/** The same deal as the other phone would tell it. */
+function mirror(deal: DealState): DealState {
+  const swap = (who: "me" | "them") => (who === "me" ? "them" : "me");
+  return {
+    ...deal,
+    iLend: !deal.iLend,
+    status:
+      deal.status === "myMove" ? "theirMove" : deal.status === "theirMove" ? "myMove" : deal.status,
+    rounds: deal.rounds.map((r) => ({ ...r, by: swap(r.by) })),
+    closedBy: deal.closedBy && swap(deal.closedBy),
+  };
+}
+
+/** Work out what a message I sent from somewhere else (iMessage) does to my
+ *  own copy: whatever it does to theirs, seen from this side. */
+export function recordSentMessage(deal: DealState | undefined, message: DealMessage): DealOutcome {
+  const outcome = receiveDealMessage(deal && mirror(deal), message);
+  return "deal" in outcome ? { ...outcome, deal: mirror(outcome.deal) } : outcome;
+}
+
 /** The message that tells the other person where I've left things, or null when
  *  they're the ones who acted last. Derived from the deal, so a link that got
  *  lost can always be sent again. */
