@@ -4,6 +4,7 @@
 import { db, getSettings, peekSettings, updateSettings } from "../db/db";
 import type { Debt } from "../db/models";
 import type { ChatEvent, ChatPerson, Snapshot } from "../lib/chat";
+import { moveKey } from "../lib/deal";
 import { debtOutstandingCents } from "../lib/debtMath";
 import { decodeMessage, encodeMessage, type PaymentMessage, type Sender } from "../lib/messages";
 import { splitTotalCents } from "../lib/split";
@@ -113,8 +114,11 @@ async function play(event: ChatEvent): Promise<boolean> {
   switch (message.kind) {
     case "deal": {
       const personId = await resolvePerson(event.person, mine ? undefined : message.from);
-      const { ok } = await (mine ? recordSentDeal : receiveDeal)(message, personId);
-      return ok;
+      const received = await (mine ? recordSentDeal : receiveDeal)(message, personId);
+      if (mine && received.ok) {
+        await db.deals.update(received.dealId, { chatMove: moveKey(message) });
+      }
+      return received.ok;
     }
     case "payment": {
       const debt = await findSharedDebt(message.debtUid);

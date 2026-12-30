@@ -254,3 +254,14 @@ export const PERK_IDEAS = [
   "picks the next movie",
   "one airport ride",
 ];
+
+/** Names one move in a negotiation, so a later one is never mistaken for it. */
+export function moveKey({ action, round }: Pick<DealMessage, "action" | "round">): string {
+  return `${action}-${round}`;
+}
+
+/** True when the other person already has my last move, from Messages. */
+export function isInChat(deal: DealState & Pick<Deal, "chatMove">): boolean {
+  const mine = outgoingDealMessage(deal, { uid: "", name: "" });
+  return mine !== null && moveKey(mine) === deal.chatMove;
+}

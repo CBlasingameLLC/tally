@@ -50,6 +50,8 @@ declare global {
     webkit?: { messageHandlers?: { host?: { postMessage(body: unknown): Promise<unknown> } } };
     /** Called by Swift when a bubble is tapped or the chat comes back. */
     onHost?: (now: HostStart) => void;
+    /** Called by Swift when the bubble in the text field really gets sent. */
+    onSent?: () => void;
   }
 }
 

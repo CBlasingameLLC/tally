@@ -245,6 +245,8 @@ export interface Deal {
   closedAt?: number;
   /** The debt it became, or the existing debt it's about. */
   debtId?: number;
+  /** My last move that went out as a bubble in Messages; see lib/deal.ts. */
+  chatMove?: string;
   createdAt: number;
   updatedAt: number;
 }

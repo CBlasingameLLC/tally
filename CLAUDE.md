@@ -135,6 +135,7 @@ The extension is a separate program: it **can't see the ledger**, and nothing it
 - The extension never works out a balance. With events still waiting, it says to open the app rather than show an old number.
 - Messages gives chats anonymous ids, so I say once who each chat is with (`ChatMemory`).
 - `didStartSending` is only called while the extension is open, so a sent bubble can go unrecorded. Tapping my own bubble records it, and accepting their answer rebuilds the offer it answers.
+- `Deal.chatMove` is my last move that went out as a bubble, so the app doesn't ask me to send it again. Compare it with `lib/deal.ts#isInChat`; a later move made in the app doesn't match and still needs sending.
 
 `src/imessage/` is built by `--mode imessage` into one self-contained HTML file, because an extension has no server and Swift loads it as a string (so no `localStorage`, no secure-context APIs). A bubble's link must stay under 5,000 characters.
 

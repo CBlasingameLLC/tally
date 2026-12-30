@@ -24,6 +24,7 @@ import {
   describeChanges,
   describeExtras,
   describeTerms,
+  isInChat,
   outgoingDealMessage,
 } from "../lib/deal";
 import { formatMoneyBrief } from "../lib/format";
@@ -227,13 +228,26 @@ function Table({
               </>
             ) : (
               <>
-                <button className="btn primary big block" onClick={onSend}>
-                  Send it to {name}
-                </button>
-                <p className="hint">
-                  {name}'s answer comes back as a link. Open it here, or copy it and use + then
-                  Open a link.
-                </p>
+                {isInChat(deal) ? (
+                  <>
+                    <p className="hint">
+                      It's in your chat in Messages. When {name} answers, tap the bubble there.
+                    </p>
+                    <button className="btn paper block" onClick={onSend}>
+                      Send it as a link instead
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button className="btn primary big block" onClick={onSend}>
+                      Send it to {name}
+                    </button>
+                    <p className="hint">
+                      {name}'s answer comes back as a link. Open it here, or copy it and use + then
+                      Open a link.
+                    </p>
+                  </>
+                )}
               </>
             )}
             <button className="btn ghost" onClick={onDelete}>
@@ -259,6 +273,7 @@ function ClosedDeal({
 }) {
   const terms = currentTerms(deal);
   const agreed = deal.status === "agreed";
+  const told = isInChat(deal);
   const amount = formatMoneyBrief(terms.amountCents, terms.currency);
   return (
     <div className={toneClass(agreed ? "go" : undefined)}>
@@ -287,13 +302,16 @@ function ClosedDeal({
             <p>Nothing went on either tab.</p>
           </div>
         )}
-        {deal.closedBy === "me" && (
+        {deal.closedBy === "me" && !told && (
           <button className={`btn block ${agreed ? "primary big" : ""}`} onClick={onSend}>
             Let {name} know
           </button>
         )}
         {deal.closedBy === "me" && agreed && (
-          <p className="hint">It's on your tab. It lands on {name}'s when you send this.</p>
+          <p className="hint">
+            It's on your tab. It lands on {name}'s when{" "}
+            {told ? "they tap your answer in Messages" : "you send this"}.
+          </p>
         )}
         {agreed && deal.debtId !== undefined && (
           <Link className="btn block link-btn" to={`/debt/${deal.debtId}`}>

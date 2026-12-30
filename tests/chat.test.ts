@@ -7,12 +7,13 @@ import { db } from "../src/db/db";
 import { ME_ID, type DealTerms } from "../src/db/models";
 import { personNets } from "../src/features/balances";
 import { buildSnapshot, playChatEvents } from "../src/features/chat";
-import { receiveDeal, startDeal } from "../src/features/deals/api";
+import { acceptDeal, receiveDeal, startDeal } from "../src/features/deals/api";
 import { addDebt } from "../src/features/debts/api";
 import { saveMyName } from "../src/features/identity";
 import { addPerson } from "../src/features/people/api";
 import { createSplit, toggleSplitParticipant, updateSplit } from "../src/features/splits/api";
 import { knownDebts, knownPerson, type ChatEvent, type ChatPerson } from "../src/lib/chat";
+import { isInChat } from "../src/lib/deal";
 import {
   decodeMessage,
   encodeMessage,
@@ -105,6 +106,17 @@ describe("playing back a chat", () => {
       event("out", deal(me, { dealUid: "deal9999", action: "accept", at: T + 1 })),
     ]);
     expect(await netWithSam()).toEqual([{ currency: "USD", netCents: 6_000 }]);
+  });
+
+  it("knows which of my moves the chat already carried", async () => {
+    await playChatEvents([event("out", deal(me))]);
+    const now = async () => (await db.deals.toArray())[0];
+    expect(isInChat(await now())).toBe(true);
+    await playChatEvents([event("in", deal(sam, { round: 2, terms: cheaper, at: T + 1 }))]);
+    expect(isInChat(await now())).toBe(false);
+    // Answered in the app, so it still has to be sent.
+    await acceptDeal((await now()).id!);
+    expect(isInChat(await now())).toBe(false);
   });
 
   it("takes on the identity I used in Messages, but never swaps an existing one", async () => {

@@ -47,6 +47,7 @@ final class MessagesTests: XCTestCase {
         XCTAssertTrue(send.waitForExistence(timeout: 60), messages.debugDescription)
         look("5-ready")
         press(send)
+        expect("Sent.", in: page)
         sleep(3)
         look("6-sent")
 
@@ -55,8 +56,13 @@ final class MessagesTests: XCTestCase {
         XCTAssertTrue(offer.waitForExistence(timeout: 120), app.debugDescription)
         look("7-in-the-app")
         press(offer)
-        sleep(2)
+        expect("It's in your chat in Messages", in: app.webViews.firstMatch)
         look("8-the-offer")
+    }
+
+    private func expect(_ words: String, in page: XCUIElement, line: UInt = #line) {
+        let found = page.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        XCTAssertTrue(found.waitForExistence(timeout: 60), "Never said \(words)", line: line)
     }
 
     private func press(_ element: XCUIElement, wait: TimeInterval = 60, line: UInt = #line) {

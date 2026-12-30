@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import hands from "../assets/hands.svg";
 import { DealTermsForm } from "../components/DealTermsForm";
 import { balanceTone, Hero, toneClass, type Tone } from "../components/Hero";
@@ -96,8 +96,21 @@ function Conversation({ start }: { start: HostStart }) {
   );
   const [asking, setAsking] = useState<((me: Sender) => void) | null>(null);
   const [done, setDone] = useState<string>();
+  const inTextField = useRef<ChatEvent[]>([]);
   const [error, setError] = useState("");
   const [left, setLeft] = useState(false);
+
+  useEffect(() => {
+    window.onSent = () => {
+      const sent = inTextField.current;
+      inTextField.current = [];
+      setWaiting((prev) => [...prev, ...sent]);
+      setDone("Sent. It's in the chat.");
+    };
+    return () => {
+      window.onSent = undefined;
+    };
+  }, []);
 
   const me = snapshot.me ?? memory.me;
   const code = left ? undefined : findEncoded(start.selected);
@@ -147,6 +160,7 @@ function Conversation({ start }: { start: HostStart }) {
         setError(`That's too long for one bubble. Send it as a link from ${APP_NAME} instead.`);
         return;
       }
+      const events = [...(about ? [event("in", about, to)] : []), event("out", outgoing, to)];
       try {
         await host.send({
           url,
@@ -156,8 +170,9 @@ function Conversation({ start }: { start: HostStart }) {
           summary: words.summary,
           // Several friends answer one receipt, so their picks sit beside it.
           reply: about !== undefined && outgoing.kind !== "picks",
-          events: [...(about ? [event("in", about, to)] : []), event("out", outgoing, to)],
+          events,
         });
+        inTextField.current = events;
         setError("");
         setDone("Press send in the chat and it's official.");
         await host.collapse();

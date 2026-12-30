@@ -96,6 +96,7 @@ final class MessagesViewController: MSMessagesAppViewController {
         super.didStartSending(message, conversation: conversation)
         guard let url = message.url, let events = drafts.removeValue(forKey: url) else { return }
         try? ChatBox.add(events: events)
+        deals.evaluateJavaScript("window.onSent && window.onSent()")
     }
 
     /// Ignored by the page until it has loaded and asked for itself.

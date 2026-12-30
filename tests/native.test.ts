@@ -35,6 +35,15 @@ describe("the iPhone project", () => {
     );
   });
 
+  it("calls the iMessage screens only by names they answer to", () => {
+    const hooks = all(read("src/imessage/host.ts"), /^ {4}(on\w+)\?: \(/gm);
+    const called = all(
+      read("native/ios/App/Messages/MessagesViewController.swift"),
+      /window\.(on\w+)\(/g,
+    );
+    expect(called).toEqual(hooks);
+  });
+
   it("lists exactly the stickers it ships", () => {
     const listed = all(read("native/ios/App/Messages/StickerPad.swift"), /^ {8}\("([\w-]+)", "/gm);
     const files = readdirSync(new URL("../native/ios/App/Messages/Stickers", import.meta.url));
