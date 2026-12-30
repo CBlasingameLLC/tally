@@ -8,31 +8,72 @@ help pages on December 30, 2026.
 | What | Value | Where it's set |
 | --- | --- | --- |
 | Team ID | Yours, 10 characters | developer.apple.com > Account > Membership details |
-| App ID | `com.cblasingamellc.spitshake` | `APP_BUNDLE_ID` in `native/ios/App/Config.xcconfig` |
-| iMessage extension ID | `com.cblasingamellc.spitshake.messages` | Follows the app ID |
-| App Group | `group.com.cblasingamellc.spitshake` | Follows the app ID |
-| In-app purchase ID | `com.cblasingamellc.spitshake.fullshake` | `UNLOCK_PRODUCT` in the same file, and `Unlock.storekit` |
+| App ID | `com.cblasingame.spitshake` | `APP_BUNDLE_ID` in `native/ios/App/Config.xcconfig` |
+| iMessage extension ID | `com.cblasingame.spitshake.messages` | Follows the app ID |
+| App Group | `group.com.cblasingame.spitshake` | Follows the app ID |
+| In-app purchase ID | `com.cblasingame.spitshake.fullshake` | `UNLOCK_PRODUCT` in the same file, and `Unlock.storekit` |
 | SKU | `SPITSHAKE-IOS-001` | Only you see it |
 | Link scheme | `spitshake` | `APP_SCHEME` in the same file |
 | Version, build | `1.0`, `1` | `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` |
 | Apple ID (a number) | Given to you | App Store Connect, once the app exists |
 
-The bundle ID, SKU and purchase ID can't be changed later. If your other two apps
-use a different prefix, change `APP_BUNDLE_ID` **before** step 3; the rest follows,
-except `Unlock.storekit`, where the product ID has to be edited by hand
-(`npm test` fails until they match).
+The bundle ID, SKU and purchase ID can't change after the first upload. To change
+the prefix before then, edit `APP_BUNDLE_ID`, `Unlock.storekit` and
+`native/capacitor.config.json` (`npm test` fails until they match).
 
 **Capabilities to turn on**
 
 | App ID | App Groups | In-App Purchase |
 | --- | --- | --- |
-| `com.cblasingamellc.spitshake` | Yes, `group.com.cblasingamellc.spitshake` | Yes (always on) |
-| `com.cblasingamellc.spitshake.messages` | Yes, the same group | Not needed |
+| `com.cblasingame.spitshake` | Yes, `group.com.cblasingame.spitshake` | Yes (always on) |
+| `com.cblasingame.spitshake.messages` | Yes, the same group | Not needed |
 
 Nothing else. No push notifications, no Associated Domains, no iCloud: reminders
 are scheduled on the phone.
 
-## 2. Before you start
+## 2. Register the identifiers
+
+You need the Account Holder or Admin role. Everything here is under
+[Identifiers](https://developer.apple.com/account/resources/identifiers/list), at
+developer.apple.com > Account > Certificates, Identifiers & Profiles.
+
+Xcode can register these by itself when you pick a team. If the list already shows
+one (Xcode names them like `XC com cblasingame spitshake`), open it instead of
+making it again.
+
+**The App Group first**, so there's something to connect the other two to:
+
+1. Click **+**, choose **App Groups**, Continue.
+2. Description `Spitshake shared`. Identifier `group.com.cblasingame.spitshake`.
+3. Continue, Register.
+
+**The app:**
+
+1. Click **+**, choose **App IDs**, Continue. Choose **App**, Continue.
+2. Description `Spitshake`. Bundle ID **Explicit**, `com.cblasingame.spitshake`.
+3. Tick **App Groups**. Leave everything else alone. In-App Purchase is already on.
+4. Continue, Register.
+5. Open it from the list. Next to App Groups, click **Configure** (or Edit), tick
+   `group.com.cblasingame.spitshake`, Continue, and Save.
+
+**The iMessage extension:** the same five steps with description
+`Spitshake Messages` and bundle ID `com.cblasingame.spitshake.messages`. Same group.
+
+**Then on your iPhone:**
+
+1. `npm --prefix native run sync`, then `npm --prefix native run open`.
+2. Click the blue App project, then Signing & Capabilities. For **App** and
+   **MessagesExtension**: "Automatically manage signing" on, your team chosen, and
+   the bundle IDs above showing. If there's a red error, click Try Again.
+3. Plug in the iPhone, unlock it, tap Trust, and choose it at the top of Xcode.
+4. Turn on Developer Mode on the iPhone: Settings > Privacy & Security > Developer
+   Mode. It restarts. The switch appears once Xcode has seen the phone.
+5. Press Run.
+
+## 3. Before you can sell
+
+The first three are for your whole developer account. If your other apps already
+did them, skip ahead.
 
 1. **Paid Apps Agreement.** App Store Connect > Business > Agreements. The Account
    Holder accepts it, then adds a bank account and tax forms. The purchase doesn't
@@ -40,33 +81,24 @@ are scheduled on the phone.
 2. **Small Business Program.** Enroll at
    <https://developer.apple.com/app-store/small-business-program/>. Apple's cut
    drops from 30% to 15%: about $4.24 of each $4.99 instead of $3.49.
-3. **EU trader status.** App Store Connect asks once per account. An app that
-   sells something, from a registered company, points toward "trader", and then
-   Apple shows your address, phone and email on EU product pages. It's a legal
-   call that Apple leaves to you. Leaving the EU off in Availability avoids
-   showing them, but you still have to answer.
-4. **A home for the website.** Links to friends, the privacy policy and the help
-   page live there. It's on Vercel today, whose free plan is for non-commercial
-   use only, and an app that sells something is commercial. Cloudflare Pages
-   serves static sites free with no limit on requests:
-   - Connect the GitHub repo, build command `npm run build`, output `dist`,
-     environment variable `NODE_VERSION` = `22`.
-   - Put the new address in `.env.native` and `.env.imessage`
-     (`VITE_SHARE_URL=`), then run `npm --prefix native run sync` again.
-   - Do it before release. Links already sent keep pointing at the old address.
-
-## 3. Register the identifiers
-
-Xcode does this for you: open the project, choose your team under Signing &
-Capabilities for **App** and **MessagesExtension**, and leave "Automatically manage
-signing" on. Building to a phone once registers both IDs and the App Group.
-
-By hand, at developer.apple.com > Certificates, Identifiers & Profiles:
-
-1. Identifiers > + > App Groups. Description `Spitshake shared`, the ID above.
-2. Identifiers > + > App IDs > App. Description `Spitshake`, Explicit, the app ID.
-   Tick App Groups, Configure, choose the group.
-3. The same again for the extension: `Spitshake Messages`.
+3. **EU trader status.** App Store Connect asks once per account. Selling in the
+   U.S. only keeps your address, phone and email off EU product pages, but you
+   still have to answer. It's a legal call that Apple leaves to you.
+4. **The website, on Cloudflare Pages (free).** Links to friends, the privacy
+   policy and the help page live there. Vercel's free plan is for non-commercial
+   use only, and an app that sells something is commercial.
+   - Merge the pull request first. Cloudflare builds `main`.
+   - <https://dash.cloudflare.com> > Workers & Pages > Create application > at the
+     bottom, continue to Pages > Import an existing Git repository > GitHub >
+     `CBlasingameLLC/tally` > Begin setup.
+   - Project name `spitshake`, production branch `main`, framework preset None,
+     build command `npm run build`, output directory `dist`, and an environment
+     variable `NODE_VERSION` = `22`. Save and Deploy.
+   - Put the address in `.env.native` and `.env.imessage`
+     (`VITE_SHARE_URL=https://spitshake.pages.dev`), then run
+     `npm --prefix native run sync` again.
+   - Keep tabs in the web version? They stay with the old address. Export a backup
+     there and restore it in the app before turning Vercel off.
 
 ## 4. Create the app
 
@@ -77,7 +109,7 @@ App Store Connect > Apps > + > New App.
 | Platforms | iOS |
 | Name | `Spitshake: IOUs & Bill Split` |
 | Primary language | English (U.S.) |
-| Bundle ID | `com.cblasingamellc.spitshake` |
+| Bundle ID | `com.cblasingame.spitshake` |
 | SKU | `SPITSHAKE-IOS-001` |
 | User access | Full Access |
 
@@ -94,7 +126,8 @@ The name under the icon stays "Spitshake" either way.
 | Secondary category | | Social Networking |
 | Content rights | | **Yes, it has third-party content, and I have the rights** |
 | License agreement | | Apple's standard EULA |
-| Privacy policy URL | | `https://YOUR-SITE/privacy.html` |
+| Digital goods and services | | If it asks: Yes, and only through Apple In-App Purchase |
+| Privacy policy URL | | `https://spitshake.pages.dev/privacy.html` |
 
 Content rights is a yes because the art builds on Twemoji (CC BY 4.0, credited in
 Settings > About) and the sounds are public domain recordings.
@@ -135,14 +168,13 @@ person to another through Apple's Messages.
 | Field | Value |
 | --- | --- |
 | Price | $0.00 (free) |
-| Availability | All countries, or United States only to start (see below) |
+| Availability | United States only |
 | Pre-order | No |
 | iPhone and iPad apps on Mac | Off for 1.0: nobody has tried it there |
 | Apple Vision Pro | Off for 1.0 |
 
-Starting with the U.S. is reasonable: Venmo, Cash App and Zelle are American, the
-app is only in English, and it puts off the EU question. More countries are one
-click later.
+Venmo, Cash App and Zelle are American, and the app is only in English. More
+countries are one click later.
 
 ## 8. The Full Shake
 
@@ -152,7 +184,7 @@ Monetization > In-App Purchases > +.
 | --- | --- | --- |
 | Type | | Non-Consumable |
 | Reference name | 64 | `The Full Shake` |
-| Product ID | 100 | `com.cblasingamellc.spitshake.fullshake` |
+| Product ID | 100 | `com.cblasingame.spitshake.fullshake` |
 | Availability | | Same as the app |
 | Price | | $4.99 (United States as the base) |
 | Family Sharing | | On. **It can't be turned off again** |
@@ -251,10 +283,10 @@ apps' names aren't allowed.
 
 | Field | Value |
 | --- | --- |
-| Support URL | `https://YOUR-SITE/support.html` |
-| Marketing URL | Your site's address, or empty |
+| Support URL | `https://spitshake.pages.dev/support.html` |
+| Marketing URL | `https://spitshake.pages.dev`, or empty |
 | Version | `1.0` |
-| Copyright | `2026 CBlasingame LLC` (use the exact legal name) |
+| Copyright | `2026 CBlasingame LLC`, or your own name if the developer account is an individual one |
 | Routing app coverage file | Empty |
 | Game Center, App Clip | Off |
 | What's New | Not shown for a first version |
