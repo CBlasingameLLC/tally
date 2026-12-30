@@ -92,7 +92,8 @@ export function feel(name: Feel): void {
     return;
   }
   if (sound) playOnWeb(sound).catch(() => {});
-  if (buzz) navigator.vibrate?.(VIBRATE[buzz]);
+  // Browsers refuse, and complain, before the first real touch.
+  if (buzz && navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(VIBRATE[buzz]);
 }
 
 const PRESSABLE = "button, a[href], summary, select, input[type=checkbox]";
