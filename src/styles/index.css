@@ -177,6 +177,12 @@ button {
 }
 
 /* A page can take a side: its header and hero share one color. */
+/* Until there's something to show, so the launch screen doesn't flash white. */
+.opening {
+  position: fixed;
+  inset: 0;
+  background: var(--ground);
+}
 .tone-ground {
   --head: var(--ground);
   --on-head: var(--on-ground);

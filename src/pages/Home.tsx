@@ -40,7 +40,7 @@ function PersonRow({ person }: { person: Person }) {
   const nets = usePersonNetCents(person.id);
   const debts = useDebtsForPerson(person.id);
   const favors = useFavorsForPerson(person.id);
-  if (!nets || !debts || !favors) return null;
+  if (!nets || !debts || !favors) return <div className="opening" />;
   const { netCents, currency } = nets[0];
   const more = nets.length - 1;
   const owed = favors.filter((f) => f.doneAt === undefined).length;
