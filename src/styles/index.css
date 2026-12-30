@@ -598,6 +598,13 @@ a.hero-pills-link {
 .field-row .field select {
   width: 100%;
 }
+/* On iPhone an empty date box shrinks to its padding, and dates are centered. */
+.field input[type="date"] {
+  min-height: calc(1.2em + 28px);
+}
+.field input::-webkit-date-and-time-value {
+  text-align: left;
+}
 .field input:focus,
 .field select:focus,
 .field textarea:focus {

@@ -36,7 +36,7 @@ final class MessagesTests: XCTestCase {
         press(page.buttons["Save"])
         look("3-start")
         press(page.buttons["Ask for some"])
-        type("60", into: page.textFields["Amount (USD)"])
+        type("60", into: page.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Amount'")).firstMatch)
         type("concert tickets", into: page.textFields["What for?"])
         press(messages.buttons["Done"])
         look("4-offer")
@@ -61,6 +61,9 @@ final class MessagesTests: XCTestCase {
 
     private func press(_ element: XCUIElement, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: 30), "Nothing to press", line: line)
+        if !element.isHittable, messages.webViews.firstMatch.exists {
+            messages.webViews.firstMatch.swipeUp()
+        }
         if element.isHittable {
             element.tap()
         } else {
