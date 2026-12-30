@@ -1,5 +1,5 @@
-import SwiftUI
 import Capacitor
+import UIKit
 
 /// Capacitor's own screen, plus this app's plugin.
 final class MainViewController: CAPBridgeViewController {
@@ -8,12 +8,4 @@ final class MainViewController: CAPBridgeViewController {
         // Every page is a phone screen, not a web page that rubber-bands.
         webView?.scrollView.bounces = false
     }
-}
-
-public struct CapacitorView: UIViewControllerRepresentable {
-    public func makeUIViewController(context: Context) -> CAPBridgeViewController {
-        MainViewController()
-    }
-
-    public func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {}
 }
