@@ -47,7 +47,7 @@ final class MessagesTests: XCTestCase {
         XCTAssertTrue(send.waitForExistence(timeout: 60), messages.debugDescription)
         look("5-ready")
         press(send)
-        expect("Sent.", in: page)
+        expect("Sent.", in: page.firstMatch)
         sleep(3)
         look("6-sent")
 
