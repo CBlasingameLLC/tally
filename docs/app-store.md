@@ -355,8 +355,8 @@ The Full Shake is free. On two real phones:
 - [ ] Change the palette with "Matching app icon" on
 - [ ] Flip the silent switch: sounds stop, buzzes don't
 - [ ] Open a link in Safari and tap "Open it there"
-- In Messages, start an offer and tap from Amount to What for? The keyboard should
-  stay up. It closed by itself once in about ten Simulator runs.
+- [ ] In Messages, start an offer and tap from Amount to What for? The keyboard
+      should stay up. It closed by itself once in about ten Simulator runs
 
 ## 12. Send it
 
