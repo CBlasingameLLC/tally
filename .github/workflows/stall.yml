@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3]
+        machine: [1]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,26 +39,11 @@ jobs:
           app=build/Build/Products/Debug-iphonesimulator/App.app
           id=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
           xcrun simctl install "$phone" "$app"
-          xcrun simctl io "$phone" recordVideo out/launch.mp4 & video=$!
-          sleep 2; xcrun simctl launch "$phone" "$id"; sleep 25; kill -INT $video; wait $video
-          for n in $(seq 1 14); do
-            pid=$(xcrun simctl launch --terminate-running-process "$phone" "$id" | awk '{print $2}')
-            sleep 20
-            xcrun simctl io "$phone" screenshot "out/$n.png" 2>/dev/null
-            size=$(stat -f %z "out/$n.png")
-            echo "launch $n pid $pid: picture is $size bytes, load $(sysctl -n vm.loadavg)"
-            # A screen of one flat color packs down to very little.
-            if [ "$size" -lt 250000 ] || [ "$n" -eq 1 ]; then
-              for p in "$pid" $(pgrep -f com.apple.WebKit.GPU) $(pgrep -f com.apple.WebKit.WebContent) $(pgrep -x mediaserverd); do
-                sudo sample "$p" 2 -file "out/$n-$p.txt" >/dev/null 2>&1
-              done
-              sleep 25
-              xcrun simctl io "$phone" screenshot "out/$n-later.png" 2>/dev/null
-              echo "  45 s later: $(stat -f %z "out/$n-later.png") bytes"
-            fi
-          done
-          xcrun simctl spawn "$phone" log show --last 12m --predicate 'process == "App" OR process CONTAINS "WebKit"' --style compact > out/log.txt 2>/dev/null
-          gzip out/log.txt
+          xcrun simctl launch "$phone" "$id"; sleep 25; xcrun simctl terminate "$phone" "$id"; sleep 5
+          xcrun simctl io "$phone" recordVideo out/launch.mp4 2> rec & video=$!
+          for n in $(seq 1 60); do grep -q "started" rec && break; sleep 1; done; cat rec
+          for n in 1 2 3; do xcrun simctl launch --terminate-running-process "$phone" "$id"; sleep 12; done
+          kill -INT $video; wait $video
       - if: always()
         uses: actions/upload-artifact@v4
         with:
