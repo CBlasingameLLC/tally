@@ -286,7 +286,7 @@ apps' names aren't allowed.
 | Support URL | `https://spitshake.pages.dev/support.html` |
 | Marketing URL | `https://spitshake.pages.dev`, or empty |
 | Version | `1.0` |
-| Copyright | `2026 CBlasingame LLC`, or your own name if the developer account is an individual one |
+| Copyright | `2026 ` and your legal name, as Membership details shows it. The developer account is an individual one, so that name is also the seller on the App Store |
 | Routing app coverage file | Empty |
 | Game Center, App Clip | Off |
 | What's New | Not shown for a first version |
