@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Header } from "../components/Header";
 import { useSettings, updateSettings } from "../features/settings";
-import { CURRENCIES } from "./SettingsPage";
+import { APP_NAME } from "../lib/brand";
+import { CURRENCIES } from "../lib/currency";
 import { convert, fetchRate, formatRateAge } from "../lib/currency";
 import { formatMoney, parseMoneyToCents } from "../lib/format";
 
@@ -119,7 +120,7 @@ export function CurrencyPage() {
             {busy ? "Fetching…" : "Fetch today's rate"}
           </button>
           <p className="muted" style={{ fontSize: "0.8rem", marginTop: 8 }}>
-            This is the only time Tally goes online — a rate lookup for the currency pair above,
+            This is the only time {APP_NAME} goes online — a rate lookup for the currency pair above,
             fetched only when you tap this button. No personal or ledger data is sent.
           </p>
 

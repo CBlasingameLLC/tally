@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Header } from "../components/Header";
+import { Hero, toneClass } from "../components/Hero";
+import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
 import { DisclaimerNote } from "../components/Disclaimer";
 import {
@@ -9,13 +11,18 @@ import {
   updateDebt,
   useDebt,
 } from "../features/debts/api";
-import type { Debt, DebtDirection, InterestType } from "../db/models";
+import { db } from "../db/db";
+import type { Debt, DebtDirection, InterestType, Payment } from "../db/models";
+import { AgreementCard, PaymentShareSheet } from "../components/AgreementCard";
+import { NudgeSheet } from "../components/NudgeSheet";
+import { PaySheet } from "../components/PaySheet";
+import { addSharedPayment } from "../features/payments/shared";
+import { usePerson } from "../features/people/api";
 import {
   addPayment,
   deletePayment,
   usePaymentsForDebt,
 } from "../features/payments/api";
-import { debtOutstandingCents, usePaymentsTotal } from "../features/balances";
 import { useReceiptForDebt, receiptObjectUrl } from "../features/receipts/api";
 import {
   addReminder,
@@ -24,10 +31,14 @@ import {
   useRemindersForDebt,
 } from "../features/reminders/api";
 import { useSettings } from "../features/settings";
+import { CURRENCIES } from "../lib/currency";
 import {
-  accruedInterestCents,
-  amortizationSchedule,
-} from "../lib/finance";
+  confirmedPayments,
+  debtInterestCents,
+  debtOutstandingCents,
+  paymentsTotalCents,
+} from "../lib/debtMath";
+import { amortizationSchedule } from "../lib/finance";
 import {
   describeDue,
   normalizeRecurrence,
@@ -40,54 +51,65 @@ import {
   formatDate,
   formatPercent,
   parseMoneyToCents,
+  parseRatePercent,
   toDateInputValue,
   fromDateInputValue,
 } from "../lib/format";
+import { smooth } from "../lib/smooth";
+import { Segmented } from "../components/Segmented";
+import { feel, motionOk } from "../lib/feel";
+import { deleteAction, SwipeRow } from "../components/SwipeRow";
 
 export function DebtPage() {
   const { id } = useParams();
   const debtId = id ? Number(id) : undefined;
   const debt = useDebt(debtId);
   const payments = usePaymentsForDebt(debtId);
-  const paidTotal = usePaymentsTotal(debtId) ?? 0;
   const settings = useSettings();
   const currency = debt?.currency ?? settings?.defaultCurrency ?? "USD";
   const navigate = useNavigate();
   const [addingPayment, setAddingPayment] = useState(false);
   const [showPlan, setShowPlan] = useState(false);
   const [editing, setEditing] = useState(false);
-
-  // Forgiven debts freeze as of the moment they were forgiven — interest
-  // shouldn't keep accruing against "now" once the balance has been waived.
-  const asOf = debt?.forgivenAt ?? Date.now();
-
-  const accrued = useMemo(() => {
-    if (!debt) return 0;
-    return accruedInterestCents(
-      debt.principalCents,
-      {
-        type: debt.interestType,
-        annualRate: debt.interestRate,
-        compoundPeriodsPerYear: debt.compoundPeriodsPerYear,
-      },
-      debt.openedAt,
-      asOf,
-    );
-  }, [debt, asOf]);
+  const [paying, setPaying] = useState(false);
+  const [nudging, setNudging] = useState(false);
+  const [telling, setTelling] = useState<Payment | null>(null);
+  const person = usePerson(debt?.personId);
 
   if (debtId === undefined) return null;
-  if (!debt) return null;
+  if (!debt || !payments || !person) return null;
 
-  const outstanding = debtOutstandingCents(debt, paidTotal, asOf);
+  // Both freeze at the moment the debt was closed (see debtAsOf).
+  const accrued = debtInterestCents(debt, payments);
+  const outstanding = debtOutstandingCents(debt, payments);
+  const paidTotal = paymentsTotalCents(payments);
   const forgiven = debt.status === "forgiven";
-  const dirLabel =
-    debt.direction === "owedToMe" ? "They owe you" : "You owe them";
+  const closed = debt.status !== "open";
+  const firstName = person.name.split(/\s+/)[0];
+  const iOwe = debt.direction === "iOwe";
+  const dirLabel = iOwe ? `You owe ${firstName}` : `${firstName} owes you`;
+  const counted = confirmedPayments(payments);
+  // Terms agreed later can differ from what the receipt added up to.
+  const haggled =
+    debt.principalCents - (debt.items ?? []).reduce((sum, i) => sum + i.amountCents, 0);
 
   async function remove() {
     if (confirm("Delete this debt and its payments? This can't be undone.")) {
+      feel("trash");
       await deleteDebt(debtId!);
       navigate(-1);
     }
+  }
+
+  /** Save a payment; on an agreed debt, follow up by telling the other person. */
+  async function recordPayment(amountCents: number, date: number, note?: string) {
+    feel("paid");
+    if (!debt!.uid) {
+      await addPayment(debtId!, amountCents, date, note);
+      return;
+    }
+    const id = await addSharedPayment(debt!, amountCents, date, note);
+    setTelling((await db.payments.get(id)) ?? null);
   }
 
   async function toggleSettled() {
@@ -95,7 +117,7 @@ export function DebtPage() {
   }
 
   return (
-    <div className="app">
+    <div className={toneClass(closed ? "ground" : iOwe ? "them" : "me")}>
       <Header
         title={debt.description || "Debt"}
         back
@@ -110,34 +132,49 @@ export function DebtPage() {
         }
       />
       <main className="app-main">
-        <section className="card summary-card">
-          <div
-            className={`net ${forgiven ? "" : debt.direction === "owedToMe" ? "pos" : "neg"}`}
-            style={forgiven ? { textDecoration: "line-through", opacity: 0.6 } : undefined}
-          >
-            {formatMoney(outstanding, currency)}
-          </div>
-          <div className="sub">
-            {dirLabel} · opened {formatDate(debt.openedAt)}
-          </div>
-          {debt.status === "settled" && (
-            <div style={{ marginTop: 8 }}>
-              <span className="pill">Settled</span>
-            </div>
-          )}
-          {forgiven && (
-            <div style={{ marginTop: 8 }}>
-              <span className="pill">
-                ⛓️‍💥 Forgiven
-                {debt.forgivenAt ? ` ${formatDate(debt.forgivenAt)}` : ""}
+        <Hero
+          net={formatMoney(outstanding, currency)}
+          struck={closed && outstanding !== 0}
+          sub={`${dirLabel} · since ${formatDate(debt.openedAt)}`}
+        >
+          {closed && (
+            <div className="hero-pills">
+              <span>
+                {forgiven ? "Forgiven" : "Settled"}
+                {forgiven && debt.forgivenAt ? ` ${formatDate(debt.forgivenAt)}` : ""}
+                {!forgiven && debt.settledAt ? ` ${formatDate(debt.settledAt)}` : ""}
               </span>
             </div>
           )}
-        </section>
+        </Hero>
+
+        {!closed && outstanding > 0 && (
+          <button
+            className="btn primary big block"
+            onClick={() => (iOwe ? setPaying(true) : setNudging(true))}
+          >
+            {iOwe ? `Pay ${firstName}` : `Nudge ${firstName}`}
+          </button>
+        )}
+
+        <AgreementCard debt={debt} payments={payments} name={firstName} />
 
         <section className="card">
           <div className="section-title">Breakdown</div>
-          <BreakdownRow label="Principal" value={formatMoney(debt.principalCents, currency)} />
+          {debt.items?.map((item, i) => (
+            <BreakdownRow
+              key={i}
+              label={item.description}
+              value={formatMoney(item.amountCents, currency)}
+            />
+          ))}
+          {debt.items && haggled !== 0 && (
+            <BreakdownRow
+              label={haggled < 0 ? "Haggled off" : "Haggled on"}
+              value={`${haggled < 0 ? "−" : "+"} ${formatMoney(Math.abs(haggled), currency)}`}
+            />
+          )}
+          <BreakdownRow label={debt.items ? "Total share" : "Principal"} value={formatMoney(debt.principalCents, currency)} />
           {debt.interestType !== "none" && (
             <BreakdownRow
               label={`Interest (${debt.interestType}, ${formatPercent(debt.interestRate ?? 0)}/yr)`}
@@ -160,7 +197,7 @@ export function DebtPage() {
               {formatMoney(outstanding, currency)}
             </span>
           </div>
-          {debt.interestType !== "none" && !forgiven && (
+          {debt.interestType !== "none" && !closed && outstanding > 0 && (
             <div style={{ marginTop: 14 }}>
               <button className="btn block" onClick={() => setShowPlan(true)}>
                 Build a payment plan
@@ -174,26 +211,29 @@ export function DebtPage() {
         <RemindersCard debtId={debtId} />
 
         <div className="section-title">Payments</div>
-        {payments && payments.length > 0 ? (
-          <div className="list">
-            {payments.map((p) => (
-              <div className="row" key={p.id}>
-                <span className="grow">
-                  <span className="title">{formatMoney(p.amountCents, currency)}</span>
-                  <br />
-                  <span className="meta">
-                    {formatDate(p.date)}
-                    {p.note ? ` · ${p.note}` : ""}
+        {counted.length > 0 ? (
+          <div className="list" ref={smooth}>
+            {counted.map((p) => (
+              <SwipeRow key={p.id} actions={[deleteAction(() => deletePayment(p.id!))]}>
+                <div className="row">
+                  <span className="grow">
+                    <span className="title">{formatMoney(p.amountCents, currency)}</span>
+                    <br />
+                    <span className="meta">
+                      {formatDate(p.date)}
+                      {p.note ? ` · ${p.note}` : ""}
+                    </span>
                   </span>
-                </span>
-                <button
-                  className="btn ghost danger"
-                  aria-label="Delete payment"
-                  onClick={() => p.id && deletePayment(p.id)}
-                >
-                  ✕
-                </button>
-              </div>
+                  <button
+                    className="btn ghost danger"
+                    aria-label="Delete payment"
+                    data-feel="trash"
+                    onClick={() => p.id && deletePayment(p.id)}
+                  >
+                    <Icon name="close" size={18} />
+                  </button>
+                </div>
+              </SwipeRow>
             ))}
           </div>
         ) : (
@@ -202,12 +242,14 @@ export function DebtPage() {
           </p>
         )}
 
-        <button
-          className="btn primary block"
-          onClick={() => setAddingPayment(true)}
-        >
-          + Record a payment
-        </button>
+        {!closed && (
+          <button
+            className="btn block"
+            onClick={() => setAddingPayment(true)}
+          >
+            + Record a payment
+          </button>
+        )}
 
         {debt.direction === "owedToMe" && debt.status === "open" && outstanding > 0 && (
           <ForgiveAction debtId={debtId} />
@@ -223,15 +265,46 @@ export function DebtPage() {
 
       {addingPayment && (
         <AddPaymentModal
-          debtId={debtId}
           outstandingCents={outstanding}
           currency={currency}
+          onSave={recordPayment}
           onClose={() => setAddingPayment(false)}
+        />
+      )}
+      {paying && (
+        <PaySheet
+          person={person}
+          outstandingCents={outstanding}
+          currency={currency}
+          description={debt.description}
+          needsConfirmation={debt.uid !== undefined}
+          onPaid={async (amountCents, note) => {
+            await recordPayment(amountCents, Date.now(), note);
+            setPaying(false);
+          }}
+          onClose={() => setPaying(false)}
+        />
+      )}
+      {nudging && (
+        <NudgeSheet
+          name={person.name}
+          amountCents={outstanding}
+          currency={currency}
+          description={debt.description}
+          onClose={() => setNudging(false)}
+        />
+      )}
+      {telling && (
+        <PaymentShareSheet
+          debt={debt}
+          payment={telling}
+          name={firstName}
+          onClose={() => setTelling(null)}
         />
       )}
       {showPlan && (
         <PaymentPlanModal
-          principalCents={outstanding > 0 ? outstanding : debt.principalCents}
+          principalCents={outstanding}
           annualRate={debt.interestRate ?? 0}
           currency={currency}
           onClose={() => setShowPlan(false)}
@@ -247,12 +320,14 @@ export function DebtPage() {
 function EditDebtModal({ debt, onClose }: { debt: Debt; onClose: () => void }) {
   const [direction, setDirection] = useState<DebtDirection>(debt.direction);
   const [amount, setAmount] = useState((debt.principalCents / 100).toFixed(2));
+  const [currency, setCurrency] = useState(debt.currency);
+  const [openedOn, setOpenedOn] = useState(toDateInputValue(debt.openedAt));
   const [description, setDescription] = useState(debt.description ?? "");
   const [interestType, setInterestType] = useState<InterestType>(
     debt.interestType,
   );
   const [ratePercent, setRatePercent] = useState(
-    debt.interestRate ? String(debt.interestRate * 100) : "",
+    debt.interestRate ? formatPercent(debt.interestRate).replace("%", "") : "",
   );
   const [periods, setPeriods] = useState(
     String(debt.compoundPeriodsPerYear ?? 12),
@@ -265,13 +340,31 @@ function EditDebtModal({ debt, onClose }: { debt: Debt; onClose: () => void }) {
       setError("Enter an amount greater than zero.");
       return;
     }
+    if (!openedOn || fromDateInputValue(openedOn) > Date.now()) {
+      setError("Pick the day it started — today or earlier.");
+      return;
+    }
+    let interestRate: number | undefined;
+    if (interestType !== "none") {
+      const parsed = parseRatePercent(ratePercent);
+      if ("error" in parsed) {
+        setError(parsed.error);
+        return;
+      }
+      interestRate = parsed.rate;
+    }
     await updateDebt(debt.id!, {
       direction,
       principalCents,
+      currency,
+      // Untouched dates keep their original time of day.
+      openedAt:
+        openedOn === toDateInputValue(debt.openedAt)
+          ? debt.openedAt
+          : fromDateInputValue(openedOn),
       description: description.trim() || undefined,
       interestType,
-      interestRate:
-        interestType === "none" ? undefined : Number(ratePercent) / 100 || 0,
+      interestRate,
       compoundPeriodsPerYear:
         interestType === "compound" ? Number(periods) || 12 : undefined,
     });
@@ -280,33 +373,57 @@ function EditDebtModal({ debt, onClose }: { debt: Debt; onClose: () => void }) {
 
   return (
     <Modal title="Edit debt" onClose={onClose}>
+      {debt.uid && (
+        <p className="hint" style={{ marginBottom: 14 }}>
+          You two agreed to this. Changes here only affect your copy.
+        </p>
+      )}
       <div className="field">
         <label>Direction</label>
-        <div className="segmented">
-          <button
-            type="button"
-            className={direction === "owedToMe" ? "active" : ""}
-            onClick={() => setDirection("owedToMe")}
+        <Segmented
+          label="Who owes who"
+          value={direction}
+          options={[
+            { value: "owedToMe", label: "They owe me" },
+            { value: "iOwe", label: "I owe them" },
+          ]}
+          onChange={setDirection}
+        />
+      </div>
+      <div className="field-row">
+        <div className="field">
+          <label htmlFor="edit-amount">Amount</label>
+          <input
+            id="edit-amount"
+            className="num"
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+        </div>
+        <div className="field" style={{ flex: "0 0 90px" }}>
+          <label htmlFor="edit-currency">Currency</label>
+          <select
+            id="edit-currency"
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value)}
           >
-            They owe me
-          </button>
-          <button
-            type="button"
-            className={direction === "iOwe" ? "active" : ""}
-            onClick={() => setDirection("iOwe")}
-          >
-            I owe them
-          </button>
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
       <div className="field">
-        <label htmlFor="edit-amount">Amount</label>
+        <label htmlFor="edit-opened">Started on</label>
         <input
-          id="edit-amount"
-          className="num"
-          inputMode="decimal"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          id="edit-opened"
+          type="date"
+          max={toDateInputValue(Date.now())}
+          value={openedOn}
+          onChange={(e) => setOpenedOn(e.target.value)}
         />
       </div>
       <div className="field">
@@ -319,18 +436,16 @@ function EditDebtModal({ debt, onClose }: { debt: Debt; onClose: () => void }) {
       </div>
       <div className="field">
         <label>Interest</label>
-        <div className="segmented">
-          {(["none", "simple", "compound"] as InterestType[]).map((t) => (
-            <button
-              type="button"
-              key={t}
-              className={interestType === t ? "active" : ""}
-              onClick={() => setInterestType(t)}
-            >
-              {t[0].toUpperCase() + t.slice(1)}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Interest"
+          value={interestType}
+          options={[
+            { value: "none", label: "None" },
+            { value: "simple", label: "Simple" },
+            { value: "compound", label: "Compound" },
+          ]}
+          onChange={setInterestType}
+        />
       </div>
       {interestType !== "none" && (
         <div className="field-row">
@@ -423,47 +538,61 @@ function RemindersCard({ debtId }: { debtId: number }) {
       </div>
 
       {reminders && reminders.length > 0 ? (
-        <div className="list" style={{ marginTop: 10 }}>
+        <div className="list" ref={smooth} style={{ marginTop: 10 }}>
           {reminders.map((r) => {
             const status = reminderStatus(r.dueDate);
             const recurrence = normalizeRecurrence(r.recurrence);
             return (
-              <div className="row" key={r.id}>
-                <span className="grow">
-                  <span
-                    className="title"
-                    style={
-                      status === "overdue"
-                        ? { color: "var(--negative)" }
-                        : undefined
-                    }
+              <SwipeRow
+                key={r.id}
+                actions={[
+                  {
+                    label: recurrence === "none" ? "Done" : "Next",
+                    icon: "check",
+                    tone: "go",
+                    onAction: () => completeReminder(r.id!),
+                  },
+                  deleteAction(() => deleteReminder(r.id!)),
+                ]}
+              >
+                <div className="row">
+                  <span className="grow">
+                    <span
+                      className="title"
+                      style={
+                        status === "overdue"
+                          ? { color: "var(--negative)" }
+                          : undefined
+                      }
+                    >
+                      {describeDue(r.dueDate)}
+                    </span>
+                    <br />
+                    <span className="meta">
+                      {formatDate(r.dueDate)}
+                      {recurrence !== "none"
+                        ? ` · ${recurrenceLabel(recurrence).toLowerCase()}`
+                        : ""}
+                    </span>
+                  </span>
+                  <button
+                    className="btn ghost"
+                    aria-label="Mark reminder done"
+                    title={recurrence === "none" ? "Dismiss" : "Advance to next"}
+                    onClick={() => r.id && completeReminder(r.id)}
                   >
-                    {describeDue(r.dueDate)}
-                  </span>
-                  <br />
-                  <span className="meta">
-                    {formatDate(r.dueDate)}
-                    {recurrence !== "none"
-                      ? ` · ${recurrenceLabel(recurrence).toLowerCase()}`
-                      : ""}
-                  </span>
-                </span>
-                <button
-                  className="btn ghost"
-                  aria-label="Mark reminder done"
-                  title={recurrence === "none" ? "Dismiss" : "Advance to next"}
-                  onClick={() => r.id && completeReminder(r.id)}
-                >
-                  ✓
-                </button>
-                <button
-                  className="btn ghost danger"
-                  aria-label="Delete reminder"
-                  onClick={() => r.id && deleteReminder(r.id)}
-                >
-                  ✕
-                </button>
-              </div>
+                    <Icon name="check" size={18} />
+                  </button>
+                  <button
+                    className="btn ghost danger"
+                    aria-label="Delete reminder"
+                    data-feel="trash"
+                    onClick={() => r.id && deleteReminder(r.id)}
+                  >
+                    <Icon name="close" size={18} />
+                  </button>
+                </div>
+              </SwipeRow>
             );
           })}
         </div>
@@ -510,18 +639,16 @@ function AddReminderModal({
       </div>
       <div className="field">
         <label>Repeat</label>
-        <div className="segmented">
-          {(["none", "weekly", "monthly"] as Recurrence[]).map((r) => (
-            <button
-              type="button"
-              key={r}
-              className={recurrence === r ? "active" : ""}
-              onClick={() => setRecurrence(r)}
-            >
-              {r === "none" ? "Once" : r[0].toUpperCase() + r.slice(1)}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Repeat"
+          value={recurrence}
+          options={[
+            { value: "none", label: "Once" },
+            { value: "weekly", label: "Weekly" },
+            { value: "monthly", label: "Monthly" },
+          ]}
+          onChange={setRecurrence}
+        />
       </div>
       <p className="muted" style={{ fontSize: "0.8rem" }}>
         Reminders show up in the app. Turn on notifications in Settings to also
@@ -545,9 +672,7 @@ function ForgiveAction({ debtId }: { debtId: number }) {
   const firedRef = useRef(false);
 
   function start() {
-    const reducedMotion =
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    if (reducedMotion) {
+    if (!motionOk()) {
       setDebtStatus(debtId, "forgiven");
       return;
     }
@@ -594,7 +719,7 @@ function ForgiveAction({ debtId }: { debtId: number }) {
   }
 
   return (
-    <button className="btn block" onClick={start}>
+    <button className="btn block" data-feel="trash" onClick={start}>
       Forgive debt
     </button>
   );
@@ -616,14 +741,14 @@ function BreakdownRow({ label, value }: { label: string; value: string }) {
 }
 
 function AddPaymentModal({
-  debtId,
   outstandingCents,
   currency,
+  onSave,
   onClose,
 }: {
-  debtId: number;
   outstandingCents: number;
   currency: string;
+  onSave: (amountCents: number, date: number, note?: string) => Promise<void>;
   onClose: () => void;
 }) {
   const [amount, setAmount] = useState("");
@@ -637,7 +762,7 @@ function AddPaymentModal({
       setError("Enter an amount greater than zero.");
       return;
     }
-    await addPayment(debtId, cents, fromDateInputValue(date), note);
+    await onSave(cents, fromDateInputValue(date), note);
     onClose();
   }
 
@@ -726,7 +851,7 @@ function PaymentPlanModal({
         over {n} month{n === 1 ? "" : "s"} · total{" "}
         {formatMoney(totalPaid, currency)}
       </p>
-      <div className="list" style={{ marginTop: 10 }}>
+      <div className="list" ref={smooth} style={{ marginTop: 10 }}>
         {schedule.map((inst) => (
           <div className="row" key={inst.index}>
             <span className="grow">

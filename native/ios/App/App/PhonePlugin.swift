@@ -1,0 +1,360 @@
+import Capacitor
+import UIKit
+import UserNotifications
+import Vision
+import VisionKit
+
+/// What the web code can ask this phone to do. The other side is
+/// src/features/native.ts, and the method names have to match.
+@objc(PhonePlugin)
+final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "PhonePlugin"
+    let jsName = "Phone"
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(#selector(recognizeText(_:))),
+        CAPPluginMethod(#selector(scanReceipt(_:))),
+        CAPPluginMethod(#selector(scheduleReminder(_:))),
+        CAPPluginMethod(#selector(cancelReminder(_:))),
+        CAPPluginMethod(#selector(shareText(_:))),
+        CAPPluginMethod(#selector(shareFile(_:))),
+        CAPPluginMethod(#selector(feel(_:))),
+        CAPPluginMethod(#selector(statusBar(_:))),
+        CAPPluginMethod(#selector(setIcon(_:))),
+        CAPPluginMethod(#selector(unlockStatus(_:))),
+        CAPPluginMethod(#selector(buyUnlock(_:))),
+        CAPPluginMethod(#selector(restoreUnlock(_:))),
+        CAPPluginMethod(#selector(openedTo(_:))),
+        CAPPluginMethod(#selector(writeSnapshot(_:))),
+        CAPPluginMethod(#selector(readEvents(_:))),
+        CAPPluginMethod(#selector(clearEvents(_:))),
+        CAPPluginMethod(#selector(saveCopy(_:))),
+        CAPPluginMethod(#selector(readCopy(_:))),
+    ]
+
+    /// The scan waiting on the document camera.
+    private var scan: CAPPluginCall?
+    private let speaker = Speaker()
+
+    /// Where a spitshake:// link pointed when it opened the app from scratch,
+    /// until the web code asks.
+    @MainActor static var opened: String?
+
+    override func load() {
+        Task { @MainActor in
+            Shop.watch { [weak self] owned in
+                self?.bridge?.eval(js: "window.onUnlock && window.onUnlock(\(owned))")
+            }
+        }
+    }
+
+    // MARK: Receipts
+
+    /// Reads the words in a photo, and where each one sits: receipts are two
+    /// columns, and only position puts a price back next to its item.
+    @objc func recognizeText(_ call: CAPPluginCall) {
+        guard let base64 = call.getString("image"),
+              let data = Data(base64Encoded: base64),
+              let photo = UIImage(data: data),
+              let image = photo.cgImage else {
+            call.reject("That photo couldn't be opened.")
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            // Menus are full of names no dictionary knows.
+            request.usesLanguageCorrection = false
+            do {
+                let handler = VNImageRequestHandler(cgImage: image, orientation: .init(photo.imageOrientation))
+                try handler.perform([request])
+            } catch {
+                call.reject(error.localizedDescription)
+                return
+            }
+            let boxes: [JSObject] = (request.results ?? []).compactMap { found in
+                guard let text = found.topCandidates(1).first?.string else { return nil }
+                let box = found.boundingBox
+                // Vision measures up from the bottom; the web code expects down from the top.
+                return [
+                    "text": text,
+                    "x": Double(box.minX),
+                    "y": Double(1 - box.maxY),
+                    "width": Double(box.width),
+                    "height": Double(box.height),
+                ]
+            }
+            call.resolve(["boxes": boxes])
+        }
+    }
+
+    @objc func scanReceipt(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard VNDocumentCameraViewController.isSupported, self.scan == nil else {
+                call.reject("The document camera isn't available.")
+                return
+            }
+            self.scan = call
+            let camera = VNDocumentCameraViewController()
+            camera.delegate = self
+            self.present(camera)
+        }
+    }
+
+    // MARK: Reminders
+
+    @objc func scheduleReminder(_ call: CAPPluginCall) {
+        guard let id = call.getInt("id"), let at = call.getDouble("at") else {
+            call.reject("A reminder needs an id and a time.")
+            return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = call.getString("title") ?? ""
+        content.body = call.getString("body") ?? ""
+        content.sound = .default
+        let when = Calendar.current.dateComponents(
+            [.year, .month, .day, .hour, .minute],
+            from: Date(timeIntervalSince1970: at / 1000)
+        )
+        let request = UNNotificationRequest(
+            identifier: Self.reminderId(id),
+            content: content,
+            trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)
+        )
+        // Asks the first time only. Turned down, reminders still show in the app.
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound]) { allowed, _ in
+            guard allowed else {
+                call.resolve()
+                return
+            }
+            center.add(request) { error in
+                if let error { call.reject(error.localizedDescription) } else { call.resolve() }
+            }
+        }
+    }
+
+    @objc func cancelReminder(_ call: CAPPluginCall) {
+        if let id = call.getInt("id") {
+            let ids = [Self.reminderId(id)]
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids)
+        }
+        call.resolve()
+    }
+
+    private static func reminderId(_ id: Int) -> String { "reminder-\(id)" }
+
+    // MARK: Sharing
+
+    @objc func shareText(_ call: CAPPluginCall) {
+        share([call.getString("text") ?? ""]) { completed in
+            call.resolve(["completed": completed])
+        }
+    }
+
+    @objc func shareFile(_ call: CAPPluginCall) {
+        guard let name = call.getString("name"), !name.contains("/"),
+              let contents = call.getString("contents") else {
+            call.reject("A file needs a name and contents.")
+            return
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        do {
+            try Data(contents.utf8).write(to: file, options: .atomic)
+        } catch {
+            call.reject(error.localizedDescription)
+            return
+        }
+        share([file]) { _ in
+            try? FileManager.default.removeItem(at: file)
+            call.resolve()
+        }
+    }
+
+    private func share(_ items: [Any], then done: @escaping (Bool) -> Void) {
+        DispatchQueue.main.async {
+            let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+            sheet.completionWithItemsHandler = { _, completed, _, _ in done(completed) }
+            self.present(sheet)
+        }
+    }
+
+    private func present(_ controller: UIViewController) {
+        guard let root = bridge?.viewController else { return }
+        // On an iPad the share sheet is a popover and has to point at something.
+        controller.popoverPresentationController?.sourceView = root.view
+        controller.popoverPresentationController?.sourceRect = CGRect(x: root.view.bounds.midX, y: root.view.bounds.maxY, width: 0, height: 0)
+        root.present(controller, animated: true)
+    }
+
+    // MARK: Look and feel
+
+    @objc func feel(_ call: CAPPluginCall) {
+        if let sound = call.getString("sound") { speaker.play(sound) }
+        if let buzz = call.getString("buzz") {
+            DispatchQueue.main.async { Buzz.play(buzz) }
+        }
+        call.resolve()
+    }
+
+    @objc func setIcon(_ call: CAPPluginCall) {
+        let name = call.getString("name")
+        DispatchQueue.main.async {
+            guard UIApplication.shared.alternateIconName != name else {
+                call.resolve()
+                return
+            }
+            UIApplication.shared.setAlternateIconName(name) { error in
+                if let error { call.reject(error.localizedDescription) } else { call.resolve() }
+            }
+        }
+    }
+
+    /// Dark text over the lime screens, light text over the blue one.
+    @objc func statusBar(_ call: CAPPluginCall) {
+        let light = call.getBool("light") ?? false
+        DispatchQueue.main.async {
+            self.bridge?.statusBarStyle = light ? .lightContent : .darkContent
+            call.resolve()
+        }
+    }
+
+    // MARK: The Full Shake
+
+    @objc func unlockStatus(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            var status: JSObject = ["owned": await Shop.owned()]
+            if let price = try? await Shop.price() { status["price"] = price }
+            call.resolve(status)
+        }
+    }
+
+    @objc func buyUnlock(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            do {
+                call.resolve(["result": try await Shop.buy()])
+            } catch {
+                call.reject(error.localizedDescription)
+            }
+        }
+    }
+
+    @objc func restoreUnlock(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            do {
+                call.resolve(["owned": try await Shop.restore()])
+            } catch {
+                call.reject(error.localizedDescription)
+            }
+        }
+    }
+
+    // MARK: Links
+
+    @objc func openedTo(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            call.resolve(Self.opened.map { ["path": $0] } ?? [:])
+            Self.opened = nil
+        }
+    }
+
+    // MARK: Messages
+
+    @objc func writeSnapshot(_ call: CAPPluginCall) {
+        do {
+            try ChatBox.write(call.getString("json") ?? "", to: "snapshot.json")
+            call.resolve()
+        } catch {
+            call.reject(error.localizedDescription)
+        }
+    }
+
+    @objc func readEvents(_ call: CAPPluginCall) {
+        let events: [JSObject] = ChatBox.events().map { ["file": $0.file, "json": $0.json] }
+        call.resolve(["events": events])
+    }
+
+    @objc func clearEvents(_ call: CAPPluginCall) {
+        ChatBox.remove(files: call.getArray("files", String.self) ?? [])
+        call.resolve()
+    }
+
+    // MARK: Safety copy
+
+    private static let copy = URL.applicationSupportDirectory.appendingPathComponent("safety-copy.json")
+
+    @objc func saveCopy(_ call: CAPPluginCall) {
+        do {
+            try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+            try Data((call.getString("json") ?? "").utf8).write(
+                to: Self.copy, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+            )
+            call.resolve()
+        } catch {
+            call.reject(error.localizedDescription)
+        }
+    }
+
+    @objc func readCopy(_ call: CAPPluginCall) {
+        if let json = try? String(contentsOf: Self.copy, encoding: .utf8) {
+            call.resolve(["json": json])
+        } else {
+            call.resolve()
+        }
+    }
+}
+
+extension PhonePlugin: VNDocumentCameraViewControllerDelegate {
+    func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
+        let pages = (0..<scan.pageCount).map { scan.imageOfPage(at: $0) }
+        finish(controller, with: Self.stack(pages)?.jpegData(compressionQuality: 0.85))
+    }
+
+    func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
+        finish(controller, with: nil)
+    }
+
+    func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) {
+        finish(controller, with: nil)
+    }
+
+    private func finish(_ controller: UIViewController, with jpeg: Data?) {
+        controller.dismiss(animated: true)
+        scan?.resolve(jpeg.map { ["image": $0.base64EncodedString()] } ?? [:])
+        scan = nil
+    }
+
+    /// A long receipt takes a few shots. Joined top to bottom, they read as one.
+    private static func stack(_ pages: [UIImage]) -> UIImage? {
+        guard !pages.isEmpty else { return nil }
+        let width: CGFloat = 1600
+        let heights = pages.map { $0.size.height * width / max($0.size.width, 1) }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let size = CGSize(width: width, height: heights.reduce(0, +))
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            var y: CGFloat = 0
+            for (page, height) in zip(pages, heights) {
+                page.draw(in: CGRect(x: 0, y: y, width: width, height: height))
+                y += height
+            }
+        }
+    }
+}
+
+private extension CGImagePropertyOrientation {
+    init(_ orientation: UIImage.Orientation) {
+        switch orientation {
+        case .up: self = .up
+        case .down: self = .down
+        case .left: self = .left
+        case .right: self = .right
+        case .upMirrored: self = .upMirrored
+        case .downMirrored: self = .downMirrored
+        case .leftMirrored: self = .leftMirrored
+        case .rightMirrored: self = .rightMirrored
+        @unknown default: self = .up
+        }
+    }
+}

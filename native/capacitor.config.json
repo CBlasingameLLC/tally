@@ -1,0 +1,9 @@
+{
+  "appId": "com.cblasingame.spitshake",
+  "appName": "Spitshake",
+  "webDir": "www",
+  "backgroundColor": "#d9f24b",
+  "ios": {
+    "scheme": "App"
+  }
+}

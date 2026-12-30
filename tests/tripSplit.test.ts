@@ -221,3 +221,21 @@ describe("splitItemizedReceipt", () => {
     expect(splitItemizedReceipt([], 100, 50)).toEqual([]);
   });
 });
+
+describe("splitItemizedReceipt with a discount", () => {
+  it("shares the discount by what each person ordered", () => {
+    const splits = splitItemizedReceipt(
+      [
+        { amountCents: 3_000, participantIds: [0] },
+        { amountCents: 1_000, participantIds: [1] },
+      ],
+      0,
+      0,
+      400,
+    );
+    expect(splits).toEqual([
+      { participantId: 0, amountCents: 2_700 },
+      { participantId: 1, amountCents: 900 },
+    ]);
+  });
+});

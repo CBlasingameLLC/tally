@@ -1,17 +1,20 @@
 {
-  "name": "tally",
+  "name": "spitshake",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Tally — a private, on-device debt & loan tracker for friends (PWA, Capacitor-ready).",
+  "description": "Spitshake: tabs and deals with friends, kept on your own phone.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:native": "tsc --noEmit && vite build --mode native && vite build --mode imessage",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@fontsource-variable/rubik": "^6.0.0",
+    "@formkit/auto-animate": "^0.11.0",
     "dexie": "^4.0.8",
     "dexie-react-hooks": "^1.1.7",
     "react": "^18.3.1",
@@ -23,6 +26,7 @@
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
+    "fake-indexeddb": "^6.2.9",
     "typescript": "^5.5.4",
     "vite": "^5.4.2",
     "vite-plugin-pwa": "^0.20.5",

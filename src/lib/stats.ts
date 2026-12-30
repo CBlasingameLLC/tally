@@ -2,33 +2,14 @@
 // function here is a deterministic function of its inputs, mirroring the
 // convention in finance.ts and tripSplit.ts.
 
-import { accruedInterestCents, debtBalanceCents } from "./finance";
+import {
+  confirmedPayments,
+  debtOutstandingCents,
+  paymentsTotalCents,
+  type PaymentLike,
+} from "./debtMath";
 import { startOfDay } from "./reminders";
-import type { Debt } from "../db/models";
-
-/**
- * Outstanding balance of `debt` as of `asOf`, including accrued interest.
- * Mirrors features/balances.ts#debtOutstandingCents (kept as a small local
- * copy, built from the same finance.ts primitives, so this lib module never
- * has to import "upward" from the features layer).
- */
-function outstandingCentsAt(
-  debt: Debt,
-  paymentsTotalCents: number,
-  asOf: number,
-): number {
-  const accrued = accruedInterestCents(
-    debt.principalCents,
-    {
-      type: debt.interestType,
-      annualRate: debt.interestRate,
-      compoundPeriodsPerYear: debt.compoundPeriodsPerYear,
-    },
-    debt.openedAt,
-    asOf,
-  );
-  return debtBalanceCents(debt.principalCents, accrued, paymentsTotalCents);
-}
+import type { Deal, Debt } from "../db/models";
 
 export interface LifetimeTotals {
   lentCents: number;
@@ -40,11 +21,12 @@ export interface LifetimeTotals {
 /**
  * Lifetime activity totals across every debt regardless of current status —
  * these are activity totals, not a current balance (that's balances.ts).
- * `paymentsTotalByDebtId` supplies each debt's summed payments.
+ * `paymentsByDebtId` supplies each debt's payments (dates matter — they change
+ * how much interest a forgiven debt had accrued).
  */
 export function lifetimeTotals(
   debts: Debt[],
-  paymentsTotalByDebtId: Map<number, number>,
+  paymentsByDebtId: Map<number, PaymentLike[]>,
 ): LifetimeTotals {
   let lentCents = 0;
   let borrowedCents = 0;
@@ -52,12 +34,12 @@ export function lifetimeTotals(
   let forgivenCents = 0;
 
   for (const debt of debts) {
-    const paid = paymentsTotalByDebtId.get(debt.id!) ?? 0;
+    const payments = paymentsByDebtId.get(debt.id!) ?? [];
     if (debt.direction === "owedToMe") lentCents += debt.principalCents;
     else borrowedCents += debt.principalCents;
-    repaidCents += paid;
+    repaidCents += paymentsTotalCents(payments);
     if (debt.status === "forgiven") {
-      forgivenCents += outstandingCentsAt(debt, paid, debt.forgivenAt ?? debt.openedAt);
+      forgivenCents += debtOutstandingCents(debt, payments, debt.forgivenAt ?? debt.openedAt);
     }
   }
 
@@ -71,7 +53,7 @@ export interface BalancePoint {
 
 export interface DebtWithPayments {
   debt: Debt;
-  payments: { date: number; amountCents: number }[];
+  payments: PaymentLike[];
 }
 
 /**
@@ -90,7 +72,11 @@ export interface DebtWithPayments {
  * stores as that day's midnight) and produce a misleading zigzag for events
  * that actually all happened the same day.
  */
-export function balanceHistory(entries: DebtWithPayments[]): BalancePoint[] {
+export function balanceHistory(allEntries: DebtWithPayments[]): BalancePoint[] {
+  const entries = allEntries.map(({ debt, payments }) => ({
+    debt,
+    payments: confirmedPayments(payments),
+  }));
   const checkpoints = new Set<number>();
   for (const { debt, payments } of entries) {
     checkpoints.add(startOfDay(debt.openedAt));
@@ -119,4 +105,111 @@ export function balanceHistory(entries: DebtWithPayments[]): BalancePoint[] {
     }
     return { date, netCents };
   });
+}
+
+/** One line in the hall of fame. The words are the screen's job. */
+export type Superlative =
+  | { kind: "biggestTab"; personId: number; cents: number; description?: string; iOwe: boolean }
+  | { kind: "fastestPayer"; personId: number; days: number }
+  | { kind: "longestTab"; personId: number; days: number; description?: string }
+  | { kind: "bestHaggle"; personId: number; cents: number; description?: string }
+  | { kind: "softSpot"; personId: number; cents: number }
+  | { kind: "regular"; personId: number; tabs: number };
+
+const DAY_MS = 86_400_000;
+/** Calendar days, rounded because a day around a clock change isn't 24 hours. */
+const daysBetween = (from: number, to: number) =>
+  Math.max(0, Math.round((startOfDay(to) - startOfDay(from)) / DAY_MS));
+
+const top = <T>(items: Iterable<T>, score: (item: T) => number): T | undefined => {
+  let best: T | undefined;
+  for (const item of items) if (best === undefined || score(item) > score(best)) best = item;
+  return best;
+};
+
+/**
+ * The hall of fame: fun facts across every tab in one currency. Each is left
+ * out until there's something true to say, so a new ledger has none.
+ */
+export function superlatives(
+  { debts, deals }: { debts: DebtWithPayments[]; deals: Deal[] },
+  now: number,
+): Superlative[] {
+  const found: Superlative[] = [];
+
+  const biggest = top(debts, ({ debt }) => debt.principalCents)?.debt;
+  if (biggest) {
+    found.push({
+      kind: "biggestTab",
+      personId: biggest.personId,
+      cents: biggest.principalCents,
+      description: biggest.description,
+      iOwe: biggest.direction === "iOwe",
+    });
+  }
+
+  // Money they owed me and actually paid. Settling by hand counts; being let
+  // off the hook doesn't.
+  const paidBack = new Map<number, number[]>();
+  for (const { debt } of debts) {
+    if (debt.direction !== "owedToMe" || debt.status !== "settled" || !debt.settledAt) continue;
+    const days = daysBetween(debt.openedAt, debt.settledAt);
+    paidBack.set(debt.personId, [...(paidBack.get(debt.personId) ?? []), days]);
+  }
+  const average = (days: number[]) => days.reduce((a, b) => a + b, 0) / days.length;
+  const fastest = top(paidBack, ([, days]) => -average(days));
+  if (fastest) {
+    found.push({ kind: "fastestPayer", personId: fastest[0], days: Math.round(average(fastest[1])) });
+  }
+
+  const oldest = top(
+    debts.filter(({ debt }) => debt.status === "open"),
+    ({ debt }) => -debt.openedAt,
+  )?.debt;
+  if (oldest && daysBetween(oldest.openedAt, now) >= 1) {
+    found.push({
+      kind: "longestTab",
+      personId: oldest.personId,
+      days: daysBetween(oldest.openedAt, now),
+      description: oldest.description,
+    });
+  }
+
+  // How far the first ask moved my way by the time we shook on it. As the one
+  // borrowing, more is better; as the one lending, less is.
+  const won = (deal: Deal) => {
+    const moved = deal.rounds[deal.rounds.length - 1].terms.amountCents - deal.rounds[0].terms.amountCents;
+    return deal.iLend ? -moved : moved;
+  };
+  const haggle = top(
+    deals.filter((d) => d.status === "agreed" && d.rounds.length > 1),
+    won,
+  );
+  if (haggle && won(haggle) > 0) {
+    found.push({
+      kind: "bestHaggle",
+      personId: haggle.personId,
+      cents: won(haggle),
+      description: haggle.rounds[haggle.rounds.length - 1].terms.description,
+    });
+  }
+
+  const forgiven = new Map<number, number>();
+  const tabs = new Map<number, number>();
+  for (const { debt, payments } of debts) {
+    tabs.set(debt.personId, (tabs.get(debt.personId) ?? 0) + 1);
+    if (debt.status !== "forgiven") continue;
+    forgiven.set(
+      debt.personId,
+      (forgiven.get(debt.personId) ?? 0) + debtOutstandingCents(debt, payments),
+    );
+  }
+  const soft = top(forgiven, ([, cents]) => cents);
+  if (soft && soft[1] > 0) found.push({ kind: "softSpot", personId: soft[0], cents: soft[1] });
+
+  const regular = top(tabs, ([, count]) => count);
+  if (regular && regular[1] >= 3) {
+    found.push({ kind: "regular", personId: regular[0], tabs: regular[1] });
+  }
+  return found;
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { Icon } from "../components/Icon";
 import { Header } from "../components/Header";
 import { Modal } from "../components/Modal";
 import { addPerson } from "../features/people/api";
@@ -13,6 +14,8 @@ import {
 import { formatMoney } from "../lib/format";
 import { ME_ID } from "../db/models";
 import type { Trip } from "../db/models";
+import { smooth } from "../lib/smooth";
+import { Art } from "../components/Art";
 
 function TripRow({ trip }: { trip: Trip }) {
   const nets = useTripParticipantNets(trip.id);
@@ -21,7 +24,9 @@ function TripRow({ trip }: { trip: Trip }) {
 
   return (
     <Link className="row" to={`/group/${trip.id}`}>
-      <span className="avatar">🧳</span>
+      <span className="avatar">
+        <Icon name="group" size={22} />
+      </span>
       <span className="grow">
         <span className="title">{trip.name}</span>
         <br />
@@ -59,14 +64,14 @@ export function TripsPage() {
       <Header title="Groups" back />
       <main className="app-main">
         {trips && trips.length > 0 ? (
-          <div className="list">
+          <div className="list" ref={smooth}>
             {trips.map((t) => (
               <TripRow key={t.id} trip={t} />
             ))}
           </div>
         ) : (
           <div className="empty">
-            <div className="big">🧳</div>
+            <Art name="hands" />
             <p>No groups yet.</p>
             <p className="muted">
               Start one to split costs across a group — "Mexico Trip," a
@@ -81,7 +86,7 @@ export function TripsPage() {
         aria-label="New group"
         onClick={() => setAdding(true)}
       >
-        +
+        <Icon name="plus" size={26} />
       </button>
 
       {adding && <AddTripModal onClose={() => setAdding(false)} />}

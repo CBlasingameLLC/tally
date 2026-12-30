@@ -1,6 +1,6 @@
 // Platform detection + capability shims.
 //
-// Tally runs as a plain web PWA today. When it is wrapped with Capacitor (the
+// The app runs as a plain web PWA today. When it is wrapped with Capacitor (the
 // store phase), a global `Capacitor` object appears on `window`. We feature-
 // detect it here rather than importing @capacitor/core so the web build carries
 // no native dependency. Native-only features (camera OCR, local notifications)
@@ -71,4 +71,87 @@ export function supportsWebCameraCapture(): boolean {
     !!navigator.mediaDevices &&
     typeof navigator.mediaDevices.getUserMedia === "function"
   );
+}
+
+/** Ask the browser not to evict our storage under pressure. Everything the app
+ *  knows lives in IndexedDB, so losing it means losing the ledger. Granted
+ *  silently (or not) by most browsers; safe to call on every launch. */
+export async function requestPersistentStorage(): Promise<void> {
+  try {
+    if (!(await navigator.storage?.persisted?.())) {
+      await navigator.storage?.persist?.();
+    }
+  } catch {
+    // Unsupported — backups still cover the user.
+  }
+}
+
+export type ShareResult = "shared" | "copied" | "cancelled" | "failed";
+
+/** Copy text to the clipboard. Resolves to whether it worked. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** What the iPhone app adds. Registered by features/native.ts; never set on
+ *  the web, where each has a fallback. */
+export interface NativeExtras {
+  shareText(text: string): Promise<boolean>;
+  shareFile(name: string, contents: string): Promise<void>;
+  /** The system document camera. Resolves to nothing if they back out. */
+  scanReceipt(): Promise<Blob | undefined>;
+  /** The App Store, for the one thing on sale. */
+  shop: {
+    /** Ask again what's owned and what it costs. False if the store didn't answer. */
+    refresh(): Promise<boolean>;
+    /** "pending" is waiting on a parent or the bank; it can still go through. */
+    buy(): Promise<"bought" | "pending" | "cancelled">;
+    /** Resolves to whether there was a purchase to bring back. */
+    restore(): Promise<boolean>;
+  };
+  /** Wear another icon on the home screen, or nothing for the usual one. */
+  setIcon(name: string | undefined): Promise<void>;
+  /** Keep the clock and battery readable over a header of this text color. */
+  matchStatusBar(header: HTMLElement): void;
+}
+
+let extras: NativeExtras | null = null;
+
+export function setNativeExtras(e: NativeExtras | null): void {
+  extras = e;
+}
+
+export function nativeExtras(): NativeExtras | null {
+  return extras;
+}
+
+export function canShare(): boolean {
+  if (extras) return true;
+  return typeof navigator !== "undefined" && typeof navigator.share === "function";
+}
+
+/** Open the system share sheet with some text, or copy it where there isn't
+ *  one. The user picks who it goes to and sends it themselves. */
+export async function shareText(text: string): Promise<ShareResult> {
+  if (extras) {
+    try {
+      return (await extras.shareText(text)) ? "shared" : "cancelled";
+    } catch {
+      return (await copyText(text)) ? "copied" : "failed";
+    }
+  }
+  if (canShare()) {
+    try {
+      await navigator.share({ text });
+      return "shared";
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return "cancelled";
+    }
+  }
+  return (await copyText(text)) ? "copied" : "failed";
 }

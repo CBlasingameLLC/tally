@@ -1,18 +1,21 @@
-# Tally
+# Spitshake
 
 A private, on-device tracker for money you've lent to — or borrowed from —
 friends. Log personal loans, keep running balances, calculate interest and
-payment plans, and (soon) scan receipts to speed up entry.
+payment plans, split receipts, and haggle over the terms. Friends can agree to a
+debt, confirm a payment, or pick their items from a receipt through links you
+text each other, with no server in between.
 
-Built as a **PWA first**, structured to wrap with **Capacitor** for the iOS App
-Store and Google Play later.
+Runs as a website (PWA) and as an **iPhone app with an iMessage extension**
+(`native/`, wrapped with Capacitor). Android comes later.
 
 ## Privacy posture (by design)
 
 - **The app never moves money.** It's a ledger, not a payments app.
 - **All data stays on your device** (IndexedDB). No accounts, no backend, no
-  analytics. Backup/restore via JSON export is the only way data leaves the
-  phone — and only when *you* export it.
+  analytics. The one-time purchase is between you and Apple. Data leaves the phone only when *you* send it: a backup you
+  export, or a link you text to a friend. The link itself carries the
+  details, so anyone who has it can read them.
 - **One narrow, opt-in network exception:** the Currency Calculator can fetch
   a live exchange rate, but only when you tap "Fetch today's rate" — never
   automatically or in the background. That request sends nothing but a
@@ -27,8 +30,9 @@ Store and Google Play later.
 - Vite + React + TypeScript
 - Dexie.js over IndexedDB (local storage)
 - vite-plugin-pwa (installable, offline)
-- Vitest (unit tests for the finance math)
-- Capacitor (added in the store/"wrap" phase)
+- Vitest (unit tests, plus two-phone tests over an in-memory database)
+- Capacitor 9 plus two small pieces of Swift (`native/`): a plugin for what the
+  web can't do, and the iMessage extension
 
 Money is stored everywhere as **integer cents**; interest rates are annual
 decimals (`0.05` = 5%/yr).
@@ -38,10 +42,54 @@ decimals (`0.05` = 5%/yr).
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm run test     # finance unit tests
+npm run test     # unit and two-phone tests
 npm run build    # type-check + production build
 npm run preview  # serve the production build
 ```
+
+## The iPhone app
+
+Needs a Mac with Xcode 26 and Node 24.
+
+```bash
+npm install
+npm --prefix native install
+npm --prefix native run sync   # builds the web code and copies it in
+npm --prefix native run open   # opens Xcode
+```
+
+In Xcode, pick your team under Signing & Capabilities for **both** targets
+(`App` and `MessagesExtension`), choose your phone, and press Run. Run `sync`
+again after changing anything in `src/`.
+
+The name, bundle ID, version and team live in `native/ios/App/Config.xcconfig`.
+Settle the bundle ID before the first upload: it can't change afterwards.
+[`docs/app-store.md`](docs/app-store.md) walks through App Store Connect, with
+every field written out.
+
+To try The Full Shake without paying, run from Xcode: `Unlock.storekit` stands in
+for the App Store. Debug > StoreKit > Manage Transactions refunds it.
+
+To try iMessage: run the app once, open a chat in Messages, tap **+**, and pick
+the app. The Simulator works for sending, but it's one person, so answering an
+offer takes a second phone.
+
+### Links to friends
+
+A web build links to its own address. The iPhone build and the iMessage bubbles
+point at a hosted copy of the website, so friends without the app can open them;
+its address is `VITE_SHARE_URL` in `.env.native` and `.env.imessage`. Without
+one, messages carry a code to paste into the app instead. Opened on an iPhone
+that has the app, the page offers to hand the link over (`spitshake://`).
+
+## Free, and The Full Shake
+
+Everything that touches a tab is free: people, debts, payments, deals, receipts,
+groups, favors, repeats, reminders, iMessage, 22 stickers and lifetime totals.
+
+**The Full Shake** is a one-time purchase that adds four more color sets with
+matching app icons, eight more stickers, a chart of your balance over time, and a
+hall of fame. Whatever gets added to it later is included.
 
 ## Roadmap
 
@@ -89,15 +137,44 @@ npm run preview  # serve the production build
   page / a collapsed-by-default section) and the whole app got a tighter,
   denser spacing pass; the PWA icon's glyph — previously a few percent off
   center in its own canvas — is now pixel-verified centered.
-- **Phase 5 — Capacitor wrap** iOS + Android projects, native plugins, store
-  metadata.
+- **Phase 10 — Deals and sharing** ✅ make an offer, counter it, throw in the
+  dishes, and it only becomes a debt once you both agree; on an agreed debt a
+  payment clears on both phones after the person who's owed confirms it; split
+  a receipt by letting friends tap what they had from a link, no app needed;
+  nudges in three tones; one-tap Venmo, Cash App, Apple Cash and Zelle
+  shortcuts. Also fixes interest on partly repaid loans.
+- **Phase 11 — New look, favors, repeats** ✅ the Spitshake design (you're blue,
+  they're orange, lime means go); favors as IOUs that aren't money; tabs that
+  repeat, like rent or a shared subscription.
+- **Phase 5 — iPhone app and iMessage** ✅ built, not yet tried on a real phone:
+  offers, counters, handshakes, payments and receipt picks inside a chat; 14
+  stickers; the document camera with on-device text recognition; reminders that
+  arrive with the app closed; a safety copy of your tabs.
+- **Phase 12 — Spitshake** ✅ the new name; buttons that press, sheets that
+  drag, rows that swipe; recorded sounds and haptics; 16 sarcastic stickers; The
+  Full Shake; links that open the app.
+- **Next:** App Store listing, links that open the app without asking first,
+  Android.
 
 Also queued from real-device testing feedback: visible settlement-offset
 notes on regular debts.
 
 See the project structure under `src/`: `db/` (models + Dexie), `lib/`
 (`finance`, `format`, `export`, `platform`, `ocr`, `reminders`, `tripSplit`,
-`stats`, `currency`), `features/` (people, debts, payments, receipts,
-reminders, trips, stats, balances, settings), `pages/` (including the
-Currency Calculator and the standalone Stats page), and `components/`
-(including `BalanceChart`, `StatGrid`).
+`stats`, `currency`, `debtMath`, `messages`, `deal`, `split`, `payLinks`,
+`nudge`, `chat`, `tug`, `feel`, `palettes`, `pan`), `features/` (people, debts, payments, receipts,
+reminders, trips, deals, splits, favors, repeats, identity, stats, balances,
+settings, chat, native, unlock), `imessage/` (the screens inside Messages), `pages/`
+(including the Currency Calculator and the standalone Stats page), and
+`components/` (including `Hero`, `TugBar`, `Modal`, `SwipeRow`, `Segmented`,
+`Pages`, `BalanceChart`, `StatGrid`).
+
+## Credits
+
+- Handshake and sticker art adapted from [Twemoji](https://github.com/jdecked/twemoji)
+  (CC BY 4.0): recolored, outlined and combined.
+- Interface icons from [Phosphor](https://phosphoricons.com) (MIT).
+- [Rubik](https://github.com/googlefonts/rubik) typeface (SIL Open Font License).
+- Sounds trimmed from public domain (CC0) recordings on
+  [Freesound](https://freesound.org), listed in
+  [`public/sounds/CREDITS.md`](public/sounds/CREDITS.md).

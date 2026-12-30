@@ -17,3 +17,57 @@ jobs:
       - run: npm ci
       - run: npm run test
       - run: npm run build
+
+  # Runs the iPhone app and its iMessage extension in the Simulator, which needs
+  # no Apple account. Mac runners are free on a public repo.
+  iphone:
+    if: github.event.repository.private == false
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            native/package-lock.json
+      # A Simulator is slow for its first few minutes, so get those over with
+      # while everything else builds.
+      - run: |
+          # A Pro Max if there is one: its screenshots are the size the App Store
+          # wants. The last one, because the pretend App Store is broken on the
+          # iOS 26.4 Simulator that comes first.
+          phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))] | (. + map(select(.name | endswith("Pro Max"))))[-1].udid')
+          xcrun simctl boot "$phone"
+          xcrun simctl status_bar "$phone" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4
+          echo "phone=$phone" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npm ci
+        working-directory: native
+      - run: npm run sync
+        working-directory: native
+      - run: |
+          xcodebuild build-for-testing -project native/ios/App/App.xcodeproj -scheme App \
+            -destination "id=$phone" -derivedDataPath build
+      # A first launch here can take longer than a test will wait, so do both apps'
+      # now.
+      - run: |
+          xcrun simctl launch "$phone" com.apple.MobileSMS
+          app=build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl install "$phone" "$app"
+          xcrun simctl launch "$phone" "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")"
+          sleep 30
+      # Opens the app, then the extension inside the real Messages app.
+      - run: |
+          xcodebuild test-without-building -project native/ios/App/App.xcodeproj -scheme App \
+            -destination "id=$phone" -derivedDataPath build -resultBundlePath result.xcresult
+      - if: always()
+        run: xcrun xcresulttool export attachments --path result.xcresult --output-path screenshots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: ignore

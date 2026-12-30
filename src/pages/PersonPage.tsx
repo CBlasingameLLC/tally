@@ -1,17 +1,28 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import Fold from "../components/Fold";
+import { AddFavorModal, FavorsCard } from "../components/FavorsCard";
 import { Header } from "../components/Header";
+import { balanceTone, Hero, toneClass } from "../components/Hero";
+import { Icon, type IconName } from "../components/Icon";
+import { AddRepeatModal, RepeatsCard } from "../components/RepeatsCard";
 import { Modal } from "../components/Modal";
 import { DisclaimerNote } from "../components/Disclaimer";
+import {
+  HandlesFields,
+  parseHandlesDraft,
+  toHandlesDraft,
+} from "../components/HandlesFields";
+import { NudgeSheet } from "../components/NudgeSheet";
 import { BalanceChart } from "../components/BalanceChart";
 import { StatGrid } from "../components/StatGrid";
 import { deletePerson, updatePerson, usePerson } from "../features/people/api";
-import { addDebt, useDebtsForPerson } from "../features/debts/api";
+import { addDebt, deleteDebt, setDebtStatus, useDebtsForPerson } from "../features/debts/api";
+import { usePaymentsForDebt } from "../features/payments/api";
 import { addReceipt } from "../features/receipts/api";
+import { debtOutstandingCents } from "../lib/debtMath";
 import { ReceiptCapture, type CapturedReceipt } from "../components/ReceiptCapture";
 import {
-  debtOutstandingCents,
-  usePaymentsTotal,
   usePersonBalanceBreakdown,
   usePersonNetCents,
   type TripContribution,
@@ -23,37 +34,73 @@ import {
 } from "../features/trips/api";
 import { usePersonStats } from "../features/stats";
 import { useSettings } from "../features/settings";
-import { CURRENCIES } from "./SettingsPage";
+import { useUnlock } from "../features/unlock";
+import { CURRENCIES } from "../lib/currency";
 import { estimateInBase } from "../lib/currency";
-import { formatMoney, formatDate, parseMoneyToCents } from "../lib/format";
+import {
+  formatDate,
+  formatMoney,
+  fromDateInputValue,
+  parseMoneyToCents,
+  parseRatePercent,
+  toDateInputValue,
+} from "../lib/format";
 import type { Debt, DebtDirection, InterestType, Person } from "../db/models";
+import { smooth } from "../lib/smooth";
+import { Segmented } from "../components/Segmented";
+import { feel } from "../lib/feel";
+import { SwipeRow, type SwipeAction } from "../components/SwipeRow";
 
 function DebtRow({ debt }: { debt: Debt }) {
-  const paid = usePaymentsTotal(debt.id) ?? 0;
+  const payments = usePaymentsForDebt(debt.id) ?? [];
   const forgiven = debt.status === "forgiven";
-  const outstanding = debtOutstandingCents(debt, paid, debt.forgivenAt ?? Date.now());
+  const outstanding = debtOutstandingCents(debt, payments);
   const settled = debt.status === "settled";
+  const open = debt.status === "open";
+  const actions: SwipeAction[] = [
+    {
+      label: open ? "Settle" : "Reopen",
+      icon: open ? "check" : "repeat",
+      tone: "go",
+      onAction: () => {
+        if (open) feel("paid");
+        void setDebtStatus(debt.id!, open ? "settled" : "open");
+      },
+    },
+    {
+      label: "Delete",
+      icon: "trash",
+      tone: "danger",
+      onAction: () => {
+        if (!confirm("Delete this debt and its payments? This can't be undone.")) return;
+        feel("trash");
+        void deleteDebt(debt.id!);
+      },
+    },
+  ];
   return (
-    <Link className="row" to={`/debt/${debt.id}`} style={forgiven ? { opacity: 0.6 } : undefined}>
-      <span className="grow">
-        <span className="title">
-          {debt.description || (debt.direction === "owedToMe" ? "Loan" : "Borrowed")}
+    <SwipeRow actions={actions}>
+      <Link className="row" to={`/debt/${debt.id}`} style={forgiven ? { opacity: 0.6 } : undefined}>
+        <span className="grow">
+          <span className="title">
+            {debt.description || (debt.direction === "owedToMe" ? "Loan" : "Borrowed")}
+          </span>
+          <br />
+          <span className="meta">
+            {debt.direction === "owedToMe" ? "They owe you" : "You owe them"}
+            {debt.interestType !== "none" && " · interest"}
+            {settled && " · settled"}
+            {forgiven && " · forgiven"}
+          </span>
         </span>
-        <br />
-        <span className="meta">
-          {debt.direction === "owedToMe" ? "They owe you" : "You owe them"}
-          {debt.interestType !== "none" && " · interest"}
-          {settled && " · settled"}
-          {forgiven && " · ⛓️‍💥 forgiven"}
+        <span
+          className={`amount ${settled || forgiven ? "" : debt.direction === "owedToMe" ? "pos" : "neg"}`}
+          style={forgiven ? { textDecoration: "line-through" } : undefined}
+        >
+          {formatMoney(outstanding, debt.currency)}
         </span>
-      </span>
-      <span
-        className={`amount ${settled || forgiven ? "" : debt.direction === "owedToMe" ? "pos" : "neg"}`}
-        style={forgiven ? { textDecoration: "line-through" } : undefined}
-      >
-        {formatMoney(outstanding, debt.currency)}
-      </span>
-    </Link>
+      </Link>
+    </SwipeRow>
   );
 }
 
@@ -64,39 +111,25 @@ function TripBreakdownRow({
   personId: number;
   contribution: TripContribution;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [opened, setOpened] = useState(false);
   const options = useParticipantOptions();
   const activity = useTripActivityForParticipant(
-    expanded ? contribution.tripId : undefined,
+    opened ? contribution.tripId : undefined,
     personId,
   );
 
   return (
     <div style={{ padding: "6px 0" }}>
-      <button
-        type="button"
-        onClick={() => setExpanded((e) => !e)}
-        style={{
-          display: "flex",
-          width: "100%",
-          justifyContent: "space-between",
-          background: "none",
-          border: "none",
-          padding: 0,
-          font: "inherit",
-          color: "inherit",
-          cursor: "pointer",
-        }}
+      <Fold
+        onOpen={() => setOpened(true)}
+        label={<span className="muted">{contribution.tripName}</span>}
+        aside={
+          <span style={{ fontVariantNumeric: "tabular-nums" }}>
+            {formatMoney(Math.abs(contribution.netCents), contribution.currency)}
+          </span>
+        }
       >
-        <span className="muted">
-          {contribution.tripName} {expanded ? "▴" : "▾"}
-        </span>
-        <span style={{ fontVariantNumeric: "tabular-nums" }}>
-          {formatMoney(Math.abs(contribution.netCents), contribution.currency)}
-        </span>
-      </button>
-      {expanded && (
-        <div style={{ marginTop: 6, paddingLeft: 4 }}>
+        <div style={{ paddingTop: 6, paddingLeft: 4 }}>
           {!activity || (activity.expenses.length === 0 && activity.settlements.length === 0) ? (
             <p className="muted" style={{ fontSize: "0.8rem" }}>
               {activity ? "No activity yet." : "Loading…"}
@@ -155,7 +188,7 @@ function TripBreakdownRow({
             Open group →
           </Link>
         </div>
-      )}
+      </Fold>
     </div>
   );
 }
@@ -168,12 +201,13 @@ export function PersonPage() {
   const nets = usePersonNetCents(personId);
   const breakdown = usePersonBalanceBreakdown(personId);
   const stats = usePersonStats(personId);
+  const { owned } = useUnlock();
   const settings = useSettings();
   const currency = settings?.defaultCurrency ?? "USD";
   const navigate = useNavigate();
-  const [adding, setAdding] = useState(false);
+  const [sheet, setSheet] = useState<"choose" | "debt" | "favor" | "repeat" | null>(null);
   const [editing, setEditing] = useState(false);
-  const [statsOpen, setStatsOpen] = useState(false);
+  const [nudging, setNudging] = useState(false);
   const primaryNet = nets?.[0]?.netCents ?? 0;
   const extraNets = nets?.slice(1) ?? [];
   const estimatedTotal = extraNets.reduce<number | null>((sum, n) => {
@@ -191,13 +225,21 @@ export function PersonPage() {
         `Delete ${person.name} and all their debts? This can't be undone.`,
       )
     ) {
-      await deletePerson(personId!);
+      feel("trash");
+      try {
+        await deletePerson(personId!);
+      } catch (err) {
+        alert(err instanceof Error ? err.message : `Couldn't delete ${person.name}.`);
+        return;
+      }
       navigate("/");
     }
   }
 
+  const firstName = person?.name.split(/\s+/)[0] ?? "them";
+
   return (
-    <div className="app">
+    <div className={toneClass(balanceTone(primaryNet))}>
       <Header
         title={person?.name ?? "Person"}
         back
@@ -214,36 +256,69 @@ export function PersonPage() {
         }
       />
       <main className="app-main">
-        <section className="card summary-card">
-          <div className={`net ${primaryNet === 0 ? "" : primaryNet > 0 ? "pos" : "neg"}`}>
-            {formatMoney(Math.abs(primaryNet), currency)}
-          </div>
-          <div className="sub">
-            {primaryNet === 0
-              ? "Settled up"
+        <Hero
+          net={
+            primaryNet === 0
+              ? "All even"
+              : formatMoney(Math.abs(primaryNet), nets?.[0]?.currency ?? currency)
+          }
+          sub={
+            primaryNet === 0
+              ? "Nothing between you two"
               : primaryNet > 0
-                ? `${person?.name ?? "They"} owes you`
-                : `You owe ${person?.name ?? "them"}`}
-          </div>
+                ? `${firstName} owes you`
+                : `You owe ${firstName}`
+          }
+        >
           {extraNets.length > 0 && (
-            <div className="summary-split">
+            <div className="hero-pills">
               {extraNets.map((n) => (
-                <div key={n.currency}>
-                  <div className="label">{n.currency}</div>
-                  <div className={`value ${n.netCents === 0 ? "" : n.netCents > 0 ? "pos" : "neg"}`}>
-                    {formatMoney(Math.abs(n.netCents), n.currency)}
-                  </div>
-                </div>
+                <span key={n.currency}>
+                  {formatMoney(Math.abs(n.netCents), n.currency)}{" "}
+                  {n.netCents > 0 ? "owed to you" : "you owe"}
+                </span>
               ))}
             </div>
           )}
           {estimatedTotal !== null && extraNets.length > 0 && (
-            <p className="muted" style={{ fontSize: "0.8rem", marginTop: 8 }}>
-              ≈ {formatMoney(Math.abs(estimatedTotal), currency)} total, converting foreign
-              balances with your Currency Calculator rate
+            <p className="hint" style={{ marginTop: 10 }}>
+              About {formatMoney(Math.abs(estimatedTotal), currency)} in all, using your saved
+              exchange rate
             </p>
           )}
-        </section>
+        </Hero>
+
+        <div className="btn-row">
+          {primaryNet > 0 && (
+            <button className="btn primary" onClick={() => setNudging(true)}>
+              Nudge
+            </button>
+          )}
+          <Link
+            className={`btn link-btn ${primaryNet > 0 ? "" : "primary"}`}
+            to={`/deal/new?person=${personId}`}
+          >
+            New offer
+          </Link>
+        </div>
+
+        <div className="section-title">On the tab</div>
+        {debts && debts.length > 0 ? (
+          <div className="list" ref={smooth}>
+            {debts.map((d) => (
+              <DebtRow key={d.id} debt={d} />
+            ))}
+          </div>
+        ) : (
+          <p className="hint">Nothing yet.</p>
+        )}
+
+        <FavorsCard personId={personId} name={firstName} />
+        <RepeatsCard personId={personId} name={firstName} />
+
+        <button className="btn block" onClick={() => setSheet("choose")}>
+          Add to the tab
+        </button>
 
         {breakdown && (breakdown.trips.length > 0 || breakdown.direct.length > 1) && (
           <section className="card">
@@ -267,80 +342,111 @@ export function PersonPage() {
 
         {stats && (
           <section className="card">
-            <button
-              type="button"
-              onClick={() => setStatsOpen((o) => !o)}
-              style={{
-                display: "flex",
-                width: "100%",
-                justifyContent: "space-between",
-                alignItems: "center",
-                background: "none",
-                border: "none",
-                padding: 0,
-                font: "inherit",
-                color: "inherit",
-                cursor: "pointer",
-              }}
+            <Fold
+              label={
+                <span className="section-title" style={{ margin: 0 }}>
+                  Stats
+                </span>
+              }
             >
-              <span className="section-title" style={{ margin: 0 }}>
-                Stats
-              </span>
-              <span className="muted">{statsOpen ? "▴" : "▾"}</span>
-            </button>
-            {statsOpen && (
-              <>
                 <div style={{ marginTop: 10 }}>
                   <StatGrid totals={stats.totals} currency={stats.currency} />
                 </div>
-                <div style={{ marginTop: 14 }}>
-                  <BalanceChart points={stats.history} currency={stats.currency} />
-                </div>
+                {owned && (
+                  <div style={{ marginTop: 14 }}>
+                    <BalanceChart points={stats.history} currency={stats.currency} />
+                  </div>
+                )}
                 {stats.hasExcludedCurrency && (
                   <p className="muted" style={{ fontSize: "0.8rem", marginTop: 8 }}>
                     Shows activity in {stats.currency} only — foreign-currency debts are on the
                     ledger but not included here yet.
                   </p>
                 )}
-              </>
-            )}
+            </Fold>
           </section>
         )}
-
-        <div className="section-title">Debts</div>
-        {debts && debts.length > 0 ? (
-          <div className="list">
-            {debts.map((d) => (
-              <DebtRow key={d.id} debt={d} />
-            ))}
-          </div>
-        ) : (
-          <div className="empty">
-            <div className="big">🧾</div>
-            <p>No debts logged yet.</p>
-          </div>
-        )}
-
-        <button className="btn primary block" onClick={() => setAdding(true)}>
-          + Add a debt
-        </button>
 
         <button className="btn danger block" onClick={remove}>
           Delete person
         </button>
       </main>
 
-      {adding && (
-        <AddDebtModal
+      {sheet === "choose" && (
+        <Modal title="Add to the tab" onClose={() => setSheet(null)}>
+          <div className="list" ref={smooth}>
+            <AddChoice
+              icon="receipt"
+              title="Money"
+              meta="Something already lent or paid for"
+              onClick={() => setSheet("debt")}
+            />
+            <AddChoice
+              icon="favor"
+              title="A favor"
+              meta="A coffee, a ride, a week of dishes"
+              onClick={() => setSheet("favor")}
+            />
+            <AddChoice
+              icon="repeat"
+              title="Something that repeats"
+              meta="Rent, Spotify, the electric bill"
+              onClick={() => setSheet("repeat")}
+            />
+          </div>
+        </Modal>
+      )}
+      {sheet === "debt" && (
+        <AddDebtModal personId={personId} currency={currency} onClose={() => setSheet(null)} />
+      )}
+      {sheet === "favor" && (
+        <AddFavorModal personId={personId} name={firstName} onClose={() => setSheet(null)} />
+      )}
+      {sheet === "repeat" && (
+        <AddRepeatModal
           personId={personId}
+          name={firstName}
           currency={currency}
-          onClose={() => setAdding(false)}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {nudging && person && (
+        <NudgeSheet
+          name={person.name}
+          amountCents={primaryNet}
+          currency={nets?.[0]?.currency ?? currency}
+          onClose={() => setNudging(false)}
         />
       )}
       {editing && person && (
         <EditPersonModal person={person} onClose={() => setEditing(false)} />
       )}
     </div>
+  );
+}
+
+function AddChoice({
+  icon,
+  title,
+  meta,
+  onClick,
+}: {
+  icon: IconName;
+  title: string;
+  meta: string;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" className="row" onClick={onClick}>
+      <span className="avatar">
+        <Icon name={icon} size={22} />
+      </span>
+      <span className="grow">
+        <span className="title">{title}</span>
+        <br />
+        <span className="meta">{meta}</span>
+      </span>
+    </button>
   );
 }
 
@@ -353,12 +459,20 @@ function EditPersonModal({
 }) {
   const [name, setName] = useState(person.name);
   const [note, setNote] = useState(person.note ?? "");
+  const [handles, setHandles] = useState(() => toHandlesDraft(person.handles));
+  const [error, setError] = useState("");
 
   async function save() {
     if (!name.trim()) return;
+    const parsed = parseHandlesDraft(handles);
+    if ("error" in parsed) {
+      setError(parsed.error);
+      return;
+    }
     await updatePerson(person.id!, {
       name: name.trim(),
       note: note.trim() || undefined,
+      handles: parsed.handles,
     });
     onClose();
   }
@@ -383,6 +497,8 @@ function EditPersonModal({
           onChange={(e) => setNote(e.target.value)}
         />
       </div>
+      <HandlesFields draft={handles} onChange={setHandles} />
+      {error && <p className="error" style={{ marginBottom: 12 }}>{error}</p>}
       <button type="button" className="btn primary block" onClick={save}>
         Save changes
       </button>
@@ -403,6 +519,7 @@ function AddDebtModal({
   const [direction, setDirection] = useState<DebtDirection>("owedToMe");
   const [amount, setAmount] = useState("");
   const [debtCurrency, setDebtCurrency] = useState(currency);
+  const [openedOn, setOpenedOn] = useState(toDateInputValue(Date.now()));
   const [description, setDescription] = useState("");
   const [interestType, setInterestType] = useState<InterestType>("none");
   const [ratePercent, setRatePercent] = useState("");
@@ -415,6 +532,8 @@ function AddDebtModal({
     const { amountCents, merchant } = captured.extracted;
     if (amountCents && !amount) setAmount((amountCents / 100).toFixed(2));
     if (merchant && !description) setDescription(merchant);
+    const { date } = captured.extracted;
+    if (date && date <= Date.now()) setOpenedOn(toDateInputValue(date));
   }
 
   async function save() {
@@ -423,14 +542,28 @@ function AddDebtModal({
       setError("Enter an amount greater than zero.");
       return;
     }
-    const rate =
-      interestType === "none" ? undefined : Number(ratePercent) / 100 || 0;
+    if (!openedOn || fromDateInputValue(openedOn) > Date.now()) {
+      setError("Pick the day it started — today or earlier.");
+      return;
+    }
+    let rate: number | undefined;
+    if (interestType !== "none") {
+      const parsed = parseRatePercent(ratePercent);
+      if ("error" in parsed) {
+        setError(parsed.error);
+        return;
+      }
+      rate = parsed.rate;
+    }
     const id = await addDebt({
       personId,
       direction,
       principalCents,
       currency: debtCurrency,
-      openedAt: Date.now(),
+      openedAt:
+        openedOn === toDateInputValue(Date.now())
+          ? Date.now()
+          : fromDateInputValue(openedOn),
       description: description.trim() || undefined,
       interestType,
       interestRate: rate,
@@ -452,20 +585,15 @@ function AddDebtModal({
     <Modal title="Add a debt" onClose={onClose}>
       <div className="field">
         <label>Direction</label>
-        <div className="segmented">
-          <button
-            className={direction === "owedToMe" ? "active" : ""}
-            onClick={() => setDirection("owedToMe")}
-          >
-            They owe me
-          </button>
-          <button
-            className={direction === "iOwe" ? "active" : ""}
-            onClick={() => setDirection("iOwe")}
-          >
-            I owe them
-          </button>
-        </div>
+        <Segmented
+          label="Who owes who"
+          value={direction}
+          options={[
+            { value: "owedToMe", label: "They owe me" },
+            { value: "iOwe", label: "I owe them" },
+          ]}
+          onChange={setDirection}
+        />
       </div>
 
       <div className="field-row">
@@ -508,27 +636,28 @@ function AddDebtModal({
       </div>
 
       <div className="field">
+        <label htmlFor="opened">Started on</label>
+        <input
+          id="opened"
+          type="date"
+          max={toDateInputValue(Date.now())}
+          value={openedOn}
+          onChange={(e) => setOpenedOn(e.target.value)}
+        />
+      </div>
+
+      <div className="field">
         <label>Interest</label>
-        <div className="segmented">
-          <button
-            className={interestType === "none" ? "active" : ""}
-            onClick={() => setInterestType("none")}
-          >
-            None
-          </button>
-          <button
-            className={interestType === "simple" ? "active" : ""}
-            onClick={() => setInterestType("simple")}
-          >
-            Simple
-          </button>
-          <button
-            className={interestType === "compound" ? "active" : ""}
-            onClick={() => setInterestType("compound")}
-          >
-            Compound
-          </button>
-        </div>
+        <Segmented
+          label="Interest"
+          value={interestType}
+          options={[
+            { value: "none", label: "None" },
+            { value: "simple", label: "Simple" },
+            { value: "compound", label: "Compound" },
+          ]}
+          onChange={setInterestType}
+        />
       </div>
 
       {interestType !== "none" && (

@@ -7,6 +7,7 @@ coverage
 .vscode/*
 !.vscode/extensions.json
 
-# Capacitor native projects (added in the wrap phase)
-ios
-android
+# Built by `npm run sync` in native/; the Xcode project itself is committed.
+native/node_modules
+native/www
+native/ios/App/Messages/web

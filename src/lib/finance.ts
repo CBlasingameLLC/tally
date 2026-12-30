@@ -24,31 +24,80 @@ export function daysBetween(startMs: number, endMs: number): number {
   return Math.max(0, (endMs - startMs) / MS_PER_DAY);
 }
 
+/** A repayment, as far as interest math cares: when it landed and how much. */
+export interface DatedPayment {
+  date: number;
+  amountCents: number;
+}
+
 /**
- * Interest accrued on a principal between `startMs` and `asOfMs`, in cents.
- * Returns 0 for "none" or a zero/absent rate. Rounded to the nearest cent.
+ * Total interest accrued between `startMs` and `asOfMs`, in cents, given the
+ * payments made along the way. Interest only ever accrues on what is still
+ * owed: each payment covers interest accrued so far first, then principal, so
+ * paying early lowers every later day's interest and a repaid loan stops
+ * growing.
+ *
+ *   - simple:   interest accrues on remaining principal only
+ *   - compound: interest accrues on the whole remaining balance
+ *
+ * Payments dated outside the window are clamped into it, so a recorded payment
+ * always counts. Returns 0 for "none" or a zero/absent rate. Rounded once, at
+ * the end, to the nearest cent.
  */
 export function accruedInterestCents(
   principalCents: number,
   config: InterestConfig,
   startMs: number,
   asOfMs: number,
+  payments: DatedPayment[] = [],
 ): number {
   if (!config || config.type === "none" || !config.annualRate) return 0;
-  const years = daysBetween(startMs, asOfMs) / DAYS_PER_YEAR;
-  if (years <= 0) return 0;
+  if (asOfMs <= startMs) return 0;
 
-  if (config.type === "simple") {
-    return Math.round(principalCents * config.annualRate * years);
-  }
-
-  // Compound interest.
+  const rate = config.annualRate;
+  const compound = config.type === "compound";
   const n =
     config.compoundPeriodsPerYear && config.compoundPeriodsPerYear > 0
       ? config.compoundPeriodsPerYear
       : 12;
-  const grown = principalCents * Math.pow(1 + config.annualRate / n, n * years);
-  return Math.round(grown - principalCents);
+
+  // For compound loans unpaid interest is folded into `principal` as it accrues.
+  let principal = principalCents;
+  let unpaidInterest = 0;
+  let total = 0;
+  let cursor = startMs;
+
+  function accrueTo(ms: number) {
+    const years = daysBetween(cursor, ms) / DAYS_PER_YEAR;
+    cursor = ms;
+    if (years <= 0 || principal <= 0) return;
+    if (compound) {
+      const interest = principal * (Math.pow(1 + rate / n, n * years) - 1);
+      total += interest;
+      principal += interest;
+    } else {
+      const interest = principal * rate * years;
+      total += interest;
+      unpaidInterest += interest;
+    }
+  }
+
+  const ordered = payments
+    .map((p) => ({
+      date: Math.min(Math.max(p.date, startMs), asOfMs),
+      amountCents: p.amountCents,
+    }))
+    .sort((a, b) => a.date - b.date);
+
+  for (const p of ordered) {
+    accrueTo(p.date);
+    const toInterest = Math.min(unpaidInterest, p.amountCents);
+    unpaidInterest -= toInterest;
+    principal -= p.amountCents - toInterest;
+  }
+  accrueTo(asOfMs);
+
+  return Math.round(total);
 }
 
 /** principal + accrued interest − payments, in cents. May go negative (overpaid). */

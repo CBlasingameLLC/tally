@@ -1,11 +1,15 @@
 import Dexie, { type Table } from "dexie";
 import type {
+  Deal,
   Debt,
+  Favor,
   Payment,
   Person,
   Receipt,
   Reminder,
+  Repeat,
   Settings,
+  Split,
   Trip,
   TripExpense,
   TripSettlement,
@@ -14,7 +18,7 @@ import type {
 // Local-only database. Everything lives in the browser's IndexedDB; nothing is
 // ever sent to a server. This is both the privacy posture and the whole
 // storage layer — see export/import for the backup story.
-export class TallyDB extends Dexie {
+export class LedgerDB extends Dexie {
   people!: Table<Person, number>;
   debts!: Table<Debt, number>;
   payments!: Table<Payment, number>;
@@ -24,8 +28,13 @@ export class TallyDB extends Dexie {
   trips!: Table<Trip, number>;
   tripExpenses!: Table<TripExpense, number>;
   tripSettlements!: Table<TripSettlement, number>;
+  deals!: Table<Deal, number>;
+  splits!: Table<Split, number>;
+  favors!: Table<Favor, number>;
+  repeats!: Table<Repeat, number>;
 
   constructor() {
+    // The app's first name. Renaming a database would leave everyone's tabs behind.
     super("tally");
     this.version(1).stores({
       people: "++id, name, createdAt",
@@ -48,10 +57,60 @@ export class TallyDB extends Dexie {
       tripExpenses: "++id, tripId, date",
       tripSettlements: "++id, tripId, date",
     });
+    // v3 keeps the same stores and repairs data left behind by older versions:
+    // settled debts get a freeze date (they used to keep accruing interest),
+    // and receipt photos whose debt or expense is gone are removed.
+    this.version(3)
+      .stores({})
+      .upgrade(async (tx) => {
+        const payments = await tx.table<Payment>("payments").toArray();
+        const lastPaid = new Map<number, number>();
+        for (const p of payments) {
+          lastPaid.set(p.debtId, Math.max(lastPaid.get(p.debtId) ?? 0, p.date));
+        }
+        await tx
+          .table<Debt>("debts")
+          .where("status")
+          .equals("settled")
+          .modify((debt) => {
+            debt.settledAt ??= Math.max(
+              lastPaid.get(debt.id!) ?? Date.now(),
+              debt.openedAt,
+            );
+          });
+
+        const debtIds = new Set(await tx.table("debts").toCollection().primaryKeys());
+        const expenseIds = new Set(
+          await tx.table("tripExpenses").toCollection().primaryKeys(),
+        );
+        await tx
+          .table<Receipt>("receipts")
+          .filter(
+            (r) =>
+              (r.debtId !== undefined && !debtIds.has(r.debtId)) ||
+              (r.tripExpenseId !== undefined && !expenseIds.has(r.tripExpenseId)),
+          )
+          .delete();
+      });
+    // v4 adds what two phones need to talk about the same thing: shared ids on
+    // debts and payments, negotiated deals, and split receipts. Additive.
+    this.version(4).stores({
+      people: "++id, name, createdAt, remoteUid",
+      debts: "++id, uid, personId, splitId, status, openedAt",
+      payments: "++id, uid, debtId, date",
+      receipts: "++id, debtId, paymentId, tripExpenseId, splitId",
+      deals: "++id, &uid, personId, debtId, status",
+      splits: "++id, &uid, status, createdAt",
+    });
+    // v5 adds favors and repeating tabs. Additive.
+    this.version(5).stores({
+      favors: "++id, personId, debtId",
+      repeats: "++id, personId, nextAt",
+    });
   }
 }
 
-export const db = new TallyDB();
+export const db = new LedgerDB();
 
 const SETTINGS_ID = 1;
 

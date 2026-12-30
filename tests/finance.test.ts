@@ -58,6 +58,64 @@ describe("accruedInterestCents", () => {
   });
 });
 
+describe("accruedInterestCents with payments", () => {
+  const simple = { type: "simple" as const, annualRate: 0.1 };
+
+  it("stops accruing once the loan is repaid", () => {
+    const paid = [{ date: 0, amountCents: 100_000 }];
+    expect(accruedInterestCents(100_000, simple, 0, YEAR, paid)).toBe(0);
+    expect(accruedInterestCents(100_000, simple, 0, 5 * YEAR, paid)).toBe(0);
+  });
+
+  it("charges interest only on what's still owed", () => {
+    // $1000 for half a year ($50), of which $550 is then repaid: $50 covers
+    // the interest and $500 the principal, leaving $500 for the second half.
+    const paid = [{ date: YEAR / 2, amountCents: 55_000 }];
+    expect(accruedInterestCents(100_000, simple, 0, YEAR, paid)).toBe(5_000 + 2_500);
+  });
+
+  it("does not charge simple interest on unpaid interest", () => {
+    // A payment smaller than the accrued interest leaves principal untouched.
+    const paid = [{ date: YEAR, amountCents: 1_000 }];
+    expect(accruedInterestCents(100_000, simple, 0, 2 * YEAR, paid)).toBe(20_000);
+  });
+
+  it("gives the same answer whatever order payments are listed in", () => {
+    const a = { date: YEAR / 4, amountCents: 20_000 };
+    const b = { date: YEAR / 2, amountCents: 30_000 };
+    expect(accruedInterestCents(100_000, simple, 0, YEAR, [a, b])).toBe(
+      accruedInterestCents(100_000, simple, 0, YEAR, [b, a]),
+    );
+  });
+
+  it("counts a payment dated before the loan as paid on day one", () => {
+    const paid = [{ date: -DAY, amountCents: 100_000 }];
+    expect(accruedInterestCents(100_000, simple, 0, YEAR, paid)).toBe(0);
+  });
+
+  it.each(["simple", "compound"] as const)(
+    "reaches zero when a %s loan follows the app's own payment plan",
+    (type) => {
+      const month = YEAR / 12;
+      const plan = amortizationSchedule(100_000, 0.12, 12);
+      const payments = plan.map((p) => ({
+        date: p.index * month,
+        amountCents: p.paymentCents,
+      }));
+      const interest = accruedInterestCents(
+        100_000,
+        { type, annualRate: 0.12, compoundPeriodsPerYear: 12 },
+        0,
+        YEAR,
+        payments,
+      );
+      const totalPaid = payments.reduce((s, p) => s + p.amountCents, 0);
+      // Each installment is rounded to a cent, so allow a few cents of drift.
+      expect(Math.abs(debtBalanceCents(100_000, interest, totalPaid))).toBeLessThanOrEqual(6);
+    },
+  );
+});
+
 describe("debtBalanceCents", () => {
   it("is principal + interest − payments", () => {
     expect(debtBalanceCents(100_000, 5_000, 30_000)).toBe(75_000);

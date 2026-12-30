@@ -7,21 +7,36 @@ export interface NewReceiptInput {
   debtId?: number;
   paymentId?: number;
   tripExpenseId?: number;
+  splitId?: number;
   imageBlob: Blob;
   extracted?: ExtractedReceipt;
 }
 
+/** Attach a receipt photo. A debt or expense has one receipt, so attaching a
+ *  new one replaces the old. */
 export async function addReceipt(input: NewReceiptInput): Promise<number> {
-  return db.receipts.add({
-    debtId: input.debtId,
-    paymentId: input.paymentId,
-    tripExpenseId: input.tripExpenseId,
-    imageBlob: input.imageBlob,
-    ocrText: input.extracted?.rawText,
-    extractedMerchant: input.extracted?.merchant,
-    extractedAmountCents: input.extracted?.amountCents,
-    extractedDate: input.extracted?.date,
-    createdAt: Date.now(),
+  return db.transaction("rw", db.receipts, async () => {
+    if (input.debtId !== undefined) {
+      await db.receipts.where("debtId").equals(input.debtId).delete();
+    }
+    if (input.tripExpenseId !== undefined) {
+      await db.receipts.where("tripExpenseId").equals(input.tripExpenseId).delete();
+    }
+    if (input.splitId !== undefined) {
+      await db.receipts.where("splitId").equals(input.splitId).delete();
+    }
+    return db.receipts.add({
+      debtId: input.debtId,
+      paymentId: input.paymentId,
+      tripExpenseId: input.tripExpenseId,
+      splitId: input.splitId,
+      imageBlob: input.imageBlob,
+      ocrText: input.extracted?.rawText,
+      extractedMerchant: input.extracted?.merchant,
+      extractedAmountCents: input.extracted?.amountCents,
+      extractedDate: input.extracted?.date,
+      createdAt: Date.now(),
+    });
   });
 }
 
@@ -46,6 +61,16 @@ export function useReceiptForTripExpense(
         ? undefined
         : db.receipts.where("tripExpenseId").equals(tripExpenseId).first(),
     [tripExpenseId],
+  );
+}
+
+export function useReceiptForSplit(splitId: number | undefined): Receipt | undefined {
+  return useLiveQuery(
+    () =>
+      splitId === undefined
+        ? undefined
+        : db.receipts.where("splitId").equals(splitId).first(),
+    [splitId],
   );
 }
 

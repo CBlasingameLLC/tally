@@ -11,6 +11,9 @@
 
 import type { FxCache } from "../db/models";
 
+/** Currencies the app offers and accepts. */
+export const CURRENCIES = ["USD", "EUR", "GBP", "CAD", "AUD", "JPY", "MXN", "INR"];
+
 /** Convert an amount (in cents) by a rate, rounding to the nearest cent. */
 export function convert(amountCents: number, rate: number): number {
   return Math.round(amountCents * rate);

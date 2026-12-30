@@ -189,15 +189,16 @@ export interface ReceiptItemAssignment {
 
 /**
  * Turn an itemized receipt into final per-person shares: each item's cost
- * splits evenly among whoever it's assigned to (remainder-safe), then tax
- * and tip are prorated across participants by their share of the item
- * subtotal — someone with no items owes no tax/tip. Used by the "Itemized"
+ * splits evenly among whoever it's assigned to (remainder-safe), then tax and
+ * tip (less any discount) are prorated across participants by their share of
+ * the item subtotal — someone with no items owes no tax/tip. Used by the "Itemized"
  * split mode on a trip expense; `equalSplit`/custom splits are unaffected.
  */
 export function splitItemizedReceipt(
   items: ReceiptItemAssignment[],
   taxCents: number,
   tipCents: number,
+  discountCents = 0,
 ): TripExpenseSplit[] {
   const subtotals = new Map<number, number>();
   for (const item of items) {
@@ -208,7 +209,7 @@ export function splitItemizedReceipt(
     });
   }
 
-  const extra = taxCents + tipCents;
+  const extra = taxCents + tipCents - discountCents;
   if (extra !== 0 && subtotals.size > 0) {
     const participantIds = [...subtotals.keys()];
     const shares = proportionalDistribute(
