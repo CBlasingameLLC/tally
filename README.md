@@ -65,9 +65,9 @@ again after changing anything in `src/`.
 The name, bundle ID, version and team live in `native/ios/App/Config.xcconfig`.
 Settle the bundle ID before the first upload: it can't change afterwards.
 
-To try iMessage: run the app, open a chat in Messages, tap **+**, and pick the
-app. In the Simulator, Messages comes with two pretend contacts who can text
-each other.
+To try iMessage: run the app once, open a chat in Messages, tap **+**, and pick
+the app. The Simulator works for sending, but it's one person, so answering an
+offer takes a second phone.
 
 ### Links to friends
 

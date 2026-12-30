@@ -1,53 +1,93 @@
 import XCTest
 
+/// Drives the iMessage extension inside the real Messages app, then checks that
+/// what happened there reached the app. A Simulator is one person, so this
+/// covers sending; tests/chat.test.ts plays both sides.
 final class MessagesTests: XCTestCase {
+    private let app = XCUIApplication()
     private let messages = XCUIApplication(bundleIdentifier: "com.apple.MobileSMS")
 
-    private func look(_ name: String, tree: Bool = true) {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    func testOfferMadeInMessagesReachesTheApp() {
+        // Opening the app once is what adds it to Messages.
+        app.launch()
+        press(app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Got it'")).firstMatch)
+        look("1-app")
+
+        messages.launch()
+        dismissIntroduction()
+        press(messages.cells.firstMatch)
+        press(messages.buttons["add"])
+        let entry = messages.descendants(matching: .any).matching(NSPredicate(format: "label == %@", app.label)).firstMatch
+        if !entry.exists { messages.swipeUp() }
+        press(entry)
+
+        press(messages.buttons["Stickers"])
+        sleep(2)
+        look("2-stickers")
+        press(messages.buttons["Deals"])
+
+        let page = messages.webViews
+        type("Sam", into: page.textFields["Someone new"])
+        press(page.buttons["Save"])
+        look("3-start")
+        press(page.buttons["Ask for some"])
+        type("60", into: page.textFields["Amount (USD)"])
+        type("concert tickets", into: page.textFields["What for?"])
+        press(messages.buttons["Done"])
+        look("4-offer")
+        press(page.buttons["Put it in the chat"])
+        type("Alex", into: page.textFields["What should friends call you?"])
+        press(page.buttons["Continue"])
+        let send = messages.buttons.matching(NSPredicate(format: "identifier == 'sendButton' OR label == 'Send'")).firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 20), messages.debugDescription)
+        look("5-ready")
+        press(send)
+        sleep(3)
+        look("6-sent")
+
+        app.launch()
+        let offer = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Sam'")).firstMatch
+        XCTAssertTrue(offer.waitForExistence(timeout: 30), app.debugDescription)
+        look("7-in-the-app")
+        press(offer)
+        sleep(2)
+        look("8-the-offer")
+    }
+
+    private func press(_ element: XCUIElement, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: 30), "Nothing to press", line: line)
+        if element.isHittable {
+            element.tap()
+        } else {
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+    }
+
+    private func type(_ text: String, into field: XCUIElement, line: UInt = #line) {
+        press(field, line: line)
+        // The extension grows to fit the keyboard, and typing early gets lost.
+        XCTAssertTrue(messages.keyboards.firstMatch.waitForExistence(timeout: 10), "No keyboard", line: line)
+        sleep(1)
+        field.typeText(text)
+    }
+
+    private func dismissIntroduction() {
+        let ok = messages.buttons["OK"]
+        var wait: TimeInterval = 10
+        while ok.waitForExistence(timeout: wait) {
+            ok.tap()
+            wait = 2
+        }
+    }
+
+    private func look(_ name: String) {
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
-        if tree { print("=== TREE \(name)\n\(messages.debugDescription)\n=== END \(name)") }
-    }
-
-    @discardableResult
-    private func tap(_ element: XCUIElement, _ name: String, wait: TimeInterval = 4) -> Bool {
-        let there = element.waitForExistence(timeout: wait)
-        print("=== STEP \(name): exists \(there) hittable \(there && element.isHittable)")
-        guard there else { return false }
-        if element.isHittable { element.tap() } else { element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
-        return true
-    }
-
-    func testExplore() {
-        XCUIApplication().launch()
-        sleep(8)
-        look("0-app", tree: false)
-        messages.launch()
-        for page in 1...4 where !tap(messages.buttons["OK"], "intro \(page)", wait: page == 1 ? 10 : 2) { break }
-        sleep(1)
-        tap(messages.cells.firstMatch, "first chat")
-        sleep(3)
-        look("2-chat")
-        let plus = messages.buttons.matching(NSPredicate(format: "label IN %@ OR identifier CONTAINS[c] 'plus'", ["Add", "add", "Apps", "More", "Show app drawer", "Open app drawer"])).firstMatch
-        tap(plus, "plus")
-        sleep(2)
-        look("3-drawer")
-        let tally = messages.descendants(matching: .any).matching(NSPredicate(format: "label == 'Tally'")).firstMatch
-        if !tally.exists {
-            messages.swipeUp()
-            tap(messages.buttons["More"], "more", wait: 2)
-            sleep(1)
-            look("4-drawer-more")
-        }
-        tap(tally, "Tally")
-        sleep(8)
-        look("5-extension")
-        let name = messages.webViews.textFields.firstMatch
-        if tap(name, "name field") {
-            sleep(2)
-            look("6-typing")
-        }
     }
 }
