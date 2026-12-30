@@ -14,7 +14,7 @@ final class MessagesTests: XCTestCase {
     func testOfferMadeInMessagesReachesTheApp() {
         // Opening the app once is what adds it to Messages.
         app.launch()
-        press(app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Got it'")).firstMatch)
+        press(app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Got it'")).firstMatch, wait: 180)
         let name = app.label
         look("1-app")
 
@@ -44,7 +44,7 @@ final class MessagesTests: XCTestCase {
         type("Alex", into: page.textFields["What should friends call you?"])
         press(page.buttons["Continue"])
         let send = messages.buttons.matching(NSPredicate(format: "identifier == 'sendButton' OR label == 'Send'")).firstMatch
-        XCTAssertTrue(send.waitForExistence(timeout: 20), messages.debugDescription)
+        XCTAssertTrue(send.waitForExistence(timeout: 60), messages.debugDescription)
         look("5-ready")
         press(send)
         sleep(3)
@@ -52,15 +52,15 @@ final class MessagesTests: XCTestCase {
 
         app.launch()
         let offer = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Sam'")).firstMatch
-        XCTAssertTrue(offer.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(offer.waitForExistence(timeout: 120), app.debugDescription)
         look("7-in-the-app")
         press(offer)
         sleep(2)
         look("8-the-offer")
     }
 
-    private func press(_ element: XCUIElement, line: UInt = #line) {
-        XCTAssertTrue(element.waitForExistence(timeout: 30), "Nothing to press", line: line)
+    private func press(_ element: XCUIElement, wait: TimeInterval = 60, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: wait), "Nothing to press", line: line)
         if !element.isHittable, messages.webViews.firstMatch.exists {
             messages.webViews.firstMatch.swipeUp()
         }
@@ -74,7 +74,7 @@ final class MessagesTests: XCTestCase {
     private func type(_ text: String, into field: XCUIElement, line: UInt = #line) {
         press(field, line: line)
         // The extension grows to fit the keyboard, and typing early gets lost.
-        XCTAssertTrue(messages.keyboards.firstMatch.waitForExistence(timeout: 10), "No keyboard", line: line)
+        XCTAssertTrue(messages.keyboards.firstMatch.waitForExistence(timeout: 30), "No keyboard", line: line)
         sleep(1)
         field.typeText(text)
     }

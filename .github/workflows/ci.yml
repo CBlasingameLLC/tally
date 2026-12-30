@@ -33,6 +33,12 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             native/package-lock.json
+      # A Simulator is slow for its first few minutes, so get those over with
+      # while everything else builds.
+      - run: |
+          phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')
+          xcrun simctl boot "$phone"
+          echo "phone=$phone" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm ci
         working-directory: native
@@ -40,7 +46,6 @@ jobs:
         working-directory: native
       # Opens the app, then the extension inside the real Messages app.
       - run: |
-          phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')
           xcodebuild test -project native/ios/App/App.xcodeproj -scheme App -destination "id=$phone" \
             -derivedDataPath build -resultBundlePath result.xcresult
       - if: always()
