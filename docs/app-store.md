@@ -313,6 +313,8 @@ built into iOS.
 TestFlight > Internal Testing > add yourself and one friend. In TestFlight, buying
 The Full Shake is free. On two real phones:
 
+- [ ] Close the app and open it cold, five times. The first screen should always
+      appear within a few seconds
 - [ ] Send an offer in Messages, counter it from the other phone, shake on it
 - [ ] Record a payment, confirm it on the other phone, see both tabs drop
 - [ ] Scan a real receipt
