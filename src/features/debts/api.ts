@@ -55,19 +55,30 @@ export async function setDebtStatus(
   });
   // A forgiven debt has nothing left to remind about. A settled one keeps its
   // reminders (silenced while it's closed) in case it's reopened.
-  if (status === "forgiven") await removeRemindersForDebts([id]);
-  else await syncNativeReminders(id);
+  if (status === "forgiven") {
+    await removeRemindersForDebts([id]);
+    // Off the hook means the dishes, too.
+    await db.favors
+      .where("debtId")
+      .equals(id)
+      .modify((favor) => {
+        favor.doneAt ??= now;
+      });
+  } else {
+    await syncNativeReminders(id);
+  }
 }
 
 /** Delete debts and everything hanging off them: payments, reminders (and
- *  their notifications), and receipt photos. */
+ *  their notifications), receipt photos, and any favor that sweetened them. */
 export async function deleteDebts(ids: number[]): Promise<void> {
   if (ids.length === 0) return;
   await removeRemindersForDebts(ids);
-  await db.transaction("rw", [db.debts, db.payments, db.receipts, db.deals], async () => {
+  await db.transaction("rw", [db.debts, db.payments, db.receipts, db.deals, db.favors], async () => {
     await db.payments.where("debtId").anyOf(ids).delete();
     await db.receipts.where("debtId").anyOf(ids).delete();
     await db.deals.where("debtId").anyOf(ids).delete();
+    await db.favors.where("debtId").anyOf(ids).delete();
     await db.debts.bulkDelete(ids);
   });
 }

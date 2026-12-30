@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useSettings } from "../features/settings";
 import { formatMoney } from "../lib/format";
-import { buildNudge, NUDGE_TONES, nudgeCount, type NudgeTone } from "../lib/nudge";
+import { buildFavorNudge, buildNudge, NUDGE_TONES, nudgeCount, type NudgeTone } from "../lib/nudge";
 import { payLines } from "../lib/payLinks";
 import { canShare, shareText } from "../lib/platform";
 import { Modal } from "./Modal";
@@ -12,11 +12,13 @@ interface Props {
   amountCents: number;
   currency: string;
   description?: string;
+  /** Nudge about this favor instead of the money. */
+  favor?: string;
   onClose: () => void;
 }
 
 /** Writes the awkward text for you. You can edit it, and you send it. */
-export function NudgeSheet({ name, amountCents, currency, description, onClose }: Props) {
+export function NudgeSheet({ name, amountCents, currency, description, favor, onClose }: Props) {
   const settings = useSettings();
   const [tone, setTone] = useState<NudgeTone>("sweet");
   const [variant, setVariant] = useState(0);
@@ -24,11 +26,15 @@ export function NudgeSheet({ name, amountCents, currency, description, onClose }
   const [status, setStatus] = useState("");
 
   if (!settings) return null;
-  const lines = payLines(settings.myHandles, amountCents, currency, description ?? "our tab");
+  const first = name.split(/\s+/)[0];
+  const lines = favor
+    ? []
+    : payLines(settings.myHandles, amountCents, currency, description ?? "our tab");
   const text =
     edited ??
+    (favor ? buildFavorNudge(first, favor, tone, variant) : undefined) ??
     buildNudge({
-      name: name.split(/\s+/)[0],
+      name: first,
       amount: formatMoney(amountCents, currency),
       description,
       tone,
@@ -73,7 +79,7 @@ export function NudgeSheet({ name, amountCents, currency, description, onClose }
             onChange={(e) => setEdited(e.target.value)}
           />
         </div>
-        {lines.length === 0 && currency === "USD" && (
+        {!favor && lines.length === 0 && currency === "USD" && (
           <p className="hint">
             <Link to="/settings" style={{ textDecoration: "underline" }}>
               Add your Venmo or Cash App
@@ -83,7 +89,7 @@ export function NudgeSheet({ name, amountCents, currency, description, onClose }
         )}
         {status && <p role="status">{status}</p>}
         <div className="btn-row">
-          <button className="btn" onClick={() => pick(tone, (variant + 1) % nudgeCount(tone))}>
+          <button className="btn" onClick={() => pick(tone, (variant + 1) % nudgeCount(tone, favor !== undefined))}>
             Another one
           </button>
           <button className="btn primary" onClick={send}>

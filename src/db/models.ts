@@ -65,6 +65,38 @@ export interface Debt {
   createdAt: number;
 }
 
+/** Something owed that isn't money: "one airport ride", "does the dishes for a
+ *  week". Kept apart from debts so it never touches a balance. */
+export interface Favor {
+  id?: number;
+  personId: number;
+  /** "owedToMe": they owe me this. */
+  direction: DebtDirection;
+  what: string;
+  /** The debt it sweetened, when it was agreed as part of a deal. */
+  debtId?: number;
+  /** Set once it's been done. */
+  doneAt?: number;
+  createdAt: number;
+}
+
+/** A tab that comes around again: rent, a shared subscription. Each time it's
+ *  due it puts an ordinary Debt on the tab. */
+export interface Repeat {
+  id?: number;
+  personId: number;
+  direction: DebtDirection;
+  amountCents: number;
+  currency: string;
+  description: string;
+  every: "weekly" | "monthly" | "yearly";
+  /** Local midnight of the next day it lands on. */
+  nextAt: number;
+  /** Day of the month it was set up for, so the 31st survives February. */
+  anchorDay: number;
+  createdAt: number;
+}
+
 export interface Payment {
   id?: number;
   debtId: number;

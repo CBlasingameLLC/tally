@@ -138,6 +138,11 @@ describe("a deal", () => {
     expect(theirs.openedAt).toBe(mine.openedAt);
     expect(await cayl.use(netWithFriend)).toEqual([{ currency: "USD", netCents: 6_000 }]);
     expect(await sam.use(netWithFriend)).toEqual([{ currency: "USD", netCents: -6_000 }]);
+    // The extra they threw in becomes a favor to tick off, facing the same way.
+    const favors = () => db.favors.toArray();
+    const perk = { what: "buys the next coffee" };
+    expect(await cayl.use(favors)).toMatchObject([{ direction: "owedToMe", ...perk }]);
+    expect(await sam.use(favors)).toMatchObject([{ direction: "iOwe", ...perk }]);
   });
 
   it("remembers who the links came from", async () => {

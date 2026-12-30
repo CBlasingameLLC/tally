@@ -8,6 +8,15 @@ export function formatMoney(cents: number, currency = "USD"): string {
   }).format(cents / 100);
 }
 
+/** Money at a glance: "$60" rather than "$60.00", but still "$60.50". */
+export function formatMoneyBrief(cents: number, currency = "USD"): string {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency,
+    ...(cents % 100 === 0 ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
+  }).format(cents / 100);
+}
+
 /** Absolute-value money format, used when direction is shown separately. */
 export function formatMoneyAbs(cents: number, currency = "USD"): string {
   return formatMoney(Math.abs(cents), currency);

@@ -35,7 +35,7 @@ export function AgreementCard({ debt, payments, name }: Props) {
       <div className="stack">
         {debt.uid ? (
           <p className="hint">
-            🤝 {name} agreed to this{deal?.closedAt ? ` on ${formatDate(deal.closedAt)}` : ""}.
+            {name} agreed to this{deal?.closedAt ? ` on ${formatDate(deal.closedAt)}` : ""}.
             {debt.dueDate ? ` Back by ${formatDate(debt.dueDate)}.` : ""}
             {debt.perk ? ` Plus: ${debt.perk}.` : ""}
           </p>

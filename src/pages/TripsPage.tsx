@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import hands from "../assets/hands.svg";
+import { Icon } from "../components/Icon";
 import { Header } from "../components/Header";
 import { Modal } from "../components/Modal";
 import { addPerson } from "../features/people/api";
@@ -21,7 +23,9 @@ function TripRow({ trip }: { trip: Trip }) {
 
   return (
     <Link className="row" to={`/group/${trip.id}`}>
-      <span className="avatar">🧳</span>
+      <span className="avatar">
+        <Icon name="group" size={22} />
+      </span>
       <span className="grow">
         <span className="title">{trip.name}</span>
         <br />
@@ -66,7 +70,7 @@ export function TripsPage() {
           </div>
         ) : (
           <div className="empty">
-            <div className="big">🧳</div>
+            <img src={hands} alt="" />
             <p>No groups yet.</p>
             <p className="muted">
               Start one to split costs across a group — "Mexico Trip," a
@@ -81,7 +85,7 @@ export function TripsPage() {
         aria-label="New group"
         onClick={() => setAdding(true)}
       >
-        +
+        <Icon name="plus" size={26} />
       </button>
 
       {adding && <AddTripModal onClose={() => setAdding(false)} />}

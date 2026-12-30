@@ -1,3 +1,4 @@
+import { Icon } from "./Icon";
 import { useEffect, useRef, useState } from "react";
 import { shrinkImage } from "../lib/image";
 import { recognizeReceipt, type ExtractedReceipt } from "../lib/ocr";
@@ -53,11 +54,12 @@ export function ReceiptCapture({ onCapture }: Props) {
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
         <button
           type="button"
-          className="btn"
+          className="btn with-icon"
           onClick={() => inputRef.current?.click()}
           disabled={busy}
         >
-          {busy ? "Reading…" : thumbUrl ? "Retake" : "📷 Scan receipt"}
+          {!busy && !thumbUrl && <Icon name="camera" />}
+          {busy ? "Reading…" : thumbUrl ? "Retake" : "Scan receipt"}
         </button>
         {thumbUrl && (
           <img

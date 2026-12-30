@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { AddFavorModal, FavorsCard } from "../components/FavorsCard";
 import { Header } from "../components/Header";
+import { balanceTone, Hero, toneClass } from "../components/Hero";
+import { Icon, type IconName } from "../components/Icon";
+import { AddRepeatModal, RepeatsCard } from "../components/RepeatsCard";
 import { Modal } from "../components/Modal";
 import { DisclaimerNote } from "../components/Disclaimer";
 import {
@@ -57,7 +61,7 @@ function DebtRow({ debt }: { debt: Debt }) {
           {debt.direction === "owedToMe" ? "They owe you" : "You owe them"}
           {debt.interestType !== "none" && " · interest"}
           {settled && " · settled"}
-          {forgiven && " · ⛓️‍💥 forgiven"}
+          {forgiven && " · forgiven"}
         </span>
       </span>
       <span
@@ -184,7 +188,7 @@ export function PersonPage() {
   const settings = useSettings();
   const currency = settings?.defaultCurrency ?? "USD";
   const navigate = useNavigate();
-  const [adding, setAdding] = useState(false);
+  const [sheet, setSheet] = useState<"choose" | "debt" | "favor" | "repeat" | null>(null);
   const [editing, setEditing] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [nudging, setNudging] = useState(false);
@@ -215,8 +219,10 @@ export function PersonPage() {
     }
   }
 
+  const firstName = person?.name.split(/\s+/)[0] ?? "them";
+
   return (
-    <div className="app">
+    <div className={toneClass(balanceTone(primaryNet))}>
       <Header
         title={person?.name ?? "Person"}
         back
@@ -233,36 +239,37 @@ export function PersonPage() {
         }
       />
       <main className="app-main">
-        <section className="card summary-card">
-          <div className={`net ${primaryNet === 0 ? "" : primaryNet > 0 ? "pos" : "neg"}`}>
-            {formatMoney(Math.abs(primaryNet), nets?.[0]?.currency ?? currency)}
-          </div>
-          <div className="sub">
-            {primaryNet === 0
-              ? "Settled up"
+        <Hero
+          net={
+            primaryNet === 0
+              ? "All even"
+              : formatMoney(Math.abs(primaryNet), nets?.[0]?.currency ?? currency)
+          }
+          sub={
+            primaryNet === 0
+              ? "Nothing between you two"
               : primaryNet > 0
-                ? `${person?.name ?? "They"} owes you`
-                : `You owe ${person?.name ?? "them"}`}
-          </div>
+                ? `${firstName} owes you`
+                : `You owe ${firstName}`
+          }
+        >
           {extraNets.length > 0 && (
-            <div className="summary-split">
+            <div className="hero-pills">
               {extraNets.map((n) => (
-                <div key={n.currency}>
-                  <div className="label">{n.currency}</div>
-                  <div className={`value ${n.netCents === 0 ? "" : n.netCents > 0 ? "pos" : "neg"}`}>
-                    {formatMoney(Math.abs(n.netCents), n.currency)}
-                  </div>
-                </div>
+                <span key={n.currency}>
+                  {formatMoney(Math.abs(n.netCents), n.currency)}{" "}
+                  {n.netCents > 0 ? "owed to you" : "you owe"}
+                </span>
               ))}
             </div>
           )}
           {estimatedTotal !== null && extraNets.length > 0 && (
-            <p className="muted" style={{ fontSize: "0.8rem", marginTop: 8 }}>
-              ≈ {formatMoney(Math.abs(estimatedTotal), currency)} total, converting foreign
-              balances with your Currency Calculator rate
+            <p className="hint" style={{ marginTop: 10 }}>
+              About {formatMoney(Math.abs(estimatedTotal), currency)} in all, using your saved
+              exchange rate
             </p>
           )}
-        </section>
+        </Hero>
 
         <div className="btn-row">
           {primaryNet > 0 && (
@@ -270,10 +277,31 @@ export function PersonPage() {
               Nudge
             </button>
           )}
-          <Link className="btn link-btn" to={`/deal/new?person=${personId}`}>
-            Make a deal
+          <Link
+            className={`btn link-btn ${primaryNet > 0 ? "" : "primary"}`}
+            to={`/deal/new?person=${personId}`}
+          >
+            New offer
           </Link>
         </div>
+
+        <div className="section-title">On the tab</div>
+        {debts && debts.length > 0 ? (
+          <div className="list">
+            {debts.map((d) => (
+              <DebtRow key={d.id} debt={d} />
+            ))}
+          </div>
+        ) : (
+          <p className="hint">Nothing yet.</p>
+        )}
+
+        <FavorsCard personId={personId} name={firstName} />
+        <RepeatsCard personId={personId} name={firstName} />
+
+        <button className="btn block" onClick={() => setSheet("choose")}>
+          Add to the tab
+        </button>
 
         {breakdown && (breakdown.trips.length > 0 || breakdown.direct.length > 1) && (
           <section className="card">
@@ -337,34 +365,47 @@ export function PersonPage() {
           </section>
         )}
 
-        <div className="section-title">Debts</div>
-        {debts && debts.length > 0 ? (
-          <div className="list">
-            {debts.map((d) => (
-              <DebtRow key={d.id} debt={d} />
-            ))}
-          </div>
-        ) : (
-          <div className="empty">
-            <div className="big">🧾</div>
-            <p>No debts logged yet.</p>
-          </div>
-        )}
-
-        <button className="btn primary block" onClick={() => setAdding(true)}>
-          + Add a debt
-        </button>
-
         <button className="btn danger block" onClick={remove}>
           Delete person
         </button>
       </main>
 
-      {adding && (
-        <AddDebtModal
+      {sheet === "choose" && (
+        <Modal title="Add to the tab" onClose={() => setSheet(null)}>
+          <div className="list">
+            <AddChoice
+              icon="receipt"
+              title="Money"
+              meta="Something already lent or paid for"
+              onClick={() => setSheet("debt")}
+            />
+            <AddChoice
+              icon="favor"
+              title="A favor"
+              meta="A coffee, a ride, a week of dishes"
+              onClick={() => setSheet("favor")}
+            />
+            <AddChoice
+              icon="repeat"
+              title="Something that repeats"
+              meta="Rent, Spotify, the electric bill"
+              onClick={() => setSheet("repeat")}
+            />
+          </div>
+        </Modal>
+      )}
+      {sheet === "debt" && (
+        <AddDebtModal personId={personId} currency={currency} onClose={() => setSheet(null)} />
+      )}
+      {sheet === "favor" && (
+        <AddFavorModal personId={personId} name={firstName} onClose={() => setSheet(null)} />
+      )}
+      {sheet === "repeat" && (
+        <AddRepeatModal
           personId={personId}
+          name={firstName}
           currency={currency}
-          onClose={() => setAdding(false)}
+          onClose={() => setSheet(null)}
         />
       )}
       {nudging && person && (
@@ -379,6 +420,31 @@ export function PersonPage() {
         <EditPersonModal person={person} onClose={() => setEditing(false)} />
       )}
     </div>
+  );
+}
+
+function AddChoice({
+  icon,
+  title,
+  meta,
+  onClick,
+}: {
+  icon: IconName;
+  title: string;
+  meta: string;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" className="row" onClick={onClick}>
+      <span className="avatar">
+        <Icon name={icon} size={22} />
+      </span>
+      <span className="grow">
+        <span className="title">{title}</span>
+        <br />
+        <span className="meta">{meta}</span>
+      </span>
+    </button>
   );
 }
 

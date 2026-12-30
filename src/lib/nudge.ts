@@ -39,8 +39,35 @@ const TEMPLATES: Record<NudgeTone, ((p: NudgeParts) => string)[]> = {
   ],
 };
 
-export function nudgeCount(tone: NudgeTone): number {
-  return TEMPLATES[tone].length;
+/** For favors. They're quoted because they're phrased any which way: "one
+ *  airport ride", "buys the next coffee". */
+const FAVOR_TEMPLATES: Record<NudgeTone, ((name: string, what: string) => string)[]> = {
+  sweet: [
+    (name, what) => `Hey ${name}! Remember "${what}"? I do 💛`,
+    (name, what) => `${name}, whenever you're free: "${what}". Can't wait.`,
+  ],
+  silly: [
+    (name, what) => `${name}. We shook on "${what}". The shake was witnessed.`,
+    (name, what) => `Reading from the sacred scrolls: ${name}, "${what}". So it is written 📜`,
+  ],
+  straight: [
+    (name, what) => `Hey ${name}, you still owe me this one: "${what}". When works?`,
+    (name, what) => `${name}, still open between us: "${what}".`,
+  ],
+};
+
+export function nudgeCount(tone: NudgeTone, favor = false): number {
+  return (favor ? FAVOR_TEMPLATES : TEMPLATES)[tone].length;
+}
+
+export function buildFavorNudge(
+  name: string,
+  what: string,
+  tone: NudgeTone,
+  variant: number,
+): string {
+  const templates = FAVOR_TEMPLATES[tone];
+  return templates[variant % templates.length](name, what);
 }
 
 export function buildNudge(input: {

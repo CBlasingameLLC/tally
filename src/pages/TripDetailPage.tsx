@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Header } from "../components/Header";
+import { balanceTone, Hero, toneClass } from "../components/Hero";
+import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
 import { ReceiptCapture, type CapturedReceipt } from "../components/ReceiptCapture";
 import { addPerson } from "../features/people/api";
@@ -76,7 +78,7 @@ export function TripDetailPage() {
   }
 
   return (
-    <div className="app">
+    <div className={toneClass(isParticipant ? balanceTone(myNet) : "ground")}>
       <Header
         title={trip.name}
         back
@@ -87,32 +89,30 @@ export function TripDetailPage() {
         }
       />
       <main className="app-main">
-        <section className="card summary-card">
-          {isParticipant ? (
-            <>
-              <div className={`net ${myNet === 0 ? "" : myNet > 0 ? "pos" : "neg"}`}>
-                {formatMoney(Math.abs(myNet), currency)}
-              </div>
-              <div className="sub">
-                {myNet === 0
-                  ? "You're settled up in this group"
-                  : myNet > 0
-                    ? "owed to you, in this group"
-                    : "you owe, in this group"}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="net">{formatMoney(totalSpend, currency)}</div>
-              <div className="sub">total spend · you're not a participant</div>
-            </>
-          )}
+        <Hero
+          net={
+            !isParticipant
+              ? formatMoney(totalSpend, currency)
+              : myNet === 0
+                ? "All even"
+                : formatMoney(Math.abs(myNet), currency)
+          }
+          sub={
+            !isParticipant
+              ? "spent in all. You're not in this one."
+              : myNet === 0
+                ? "You're settled up here"
+                : myNet > 0
+                  ? "owed to you here"
+                  : "is what you owe here"
+          }
+        >
           {trip.status === "settled" && (
-            <div style={{ marginTop: 8 }}>
-              <span className="pill">Settled</span>
+            <div className="hero-pills">
+              <span>Settled</span>
             </div>
           )}
-        </section>
+        </Hero>
 
         <div className="section-title">Participants</div>
         <div className="list">
@@ -400,7 +400,7 @@ function ExpenseRow({
           aria-label="Delete expense"
           onClick={() => expense.id && deleteTripExpense(expense.id)}
         >
-          ✕
+          <Icon name="close" size={18} />
         </button>
       </div>
       {showItems && expense.items && (
@@ -489,7 +489,7 @@ function SettlementHistory({
                 deleteTripSettlement(s.id)
               }
             >
-              ✕
+              <Icon name="close" size={18} />
             </button>
           </div>
         ))}
@@ -889,7 +889,7 @@ function AddExpenseModal({
                   aria-label="Remove item"
                   onClick={() => removeItem(i)}
                 >
-                  ✕
+                  <Icon name="close" size={18} />
                 </button>
               </div>
               <div className="chip-list">

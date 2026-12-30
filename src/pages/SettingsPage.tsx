@@ -10,6 +10,7 @@ import {
 import { saveMyName } from "../features/identity";
 import { applyTheme, updateSettings, useSettings } from "../features/settings";
 import { cancelAllNativeReminders, syncAllNativeReminders } from "../features/reminders/api";
+import { APP_NAME } from "../lib/brand";
 import { CURRENCIES } from "../lib/currency";
 import { downloadBackup, restoreBackup } from "../lib/export";
 import {
@@ -110,7 +111,7 @@ export function SettingsPage() {
           <div className="section-title">Reminders</div>
           <p className="muted" style={{ marginTop: 0 }}>
             Due reminders always show up inside the app. Turn on device
-            notifications to also get a heads-up when you open Tally.
+            notifications to also get a heads-up when you open {APP_NAME}.
           </p>
           {notifyPerm === "granted" && (
             <p className="muted" style={{ margin: 0 }}>
@@ -168,6 +169,17 @@ export function SettingsPage() {
           <div className="section-title">About</div>
           <p className="disclaimer" style={{ background: "transparent", padding: 0 }}>
             {DISCLAIMER_TEXT}
+          </p>
+          <p className="hint" style={{ marginTop: 12 }}>
+            Handshake and sticker art adapted from{" "}
+            <a href="https://github.com/jdecked/twemoji" target="_blank" rel="noreferrer">
+              Twemoji
+            </a>{" "}
+            by Twitter and contributors, used under{" "}
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+              CC BY 4.0
+            </a>
+            , recolored and redrawn. Icons by Phosphor (MIT). Type: Rubik (OFL).
           </p>
         </section>
       </main>

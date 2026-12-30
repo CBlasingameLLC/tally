@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Header } from "../components/Header";
+import { Hero, toneClass } from "../components/Hero";
+import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
 import { DisclaimerNote } from "../components/Disclaimer";
 import {
@@ -109,7 +111,7 @@ export function DebtPage() {
   }
 
   return (
-    <div className="app">
+    <div className={toneClass(closed ? "ground" : iOwe ? "them" : "me")}>
       <Header
         title={debt.description || "Debt"}
         back
@@ -124,40 +126,25 @@ export function DebtPage() {
         }
       />
       <main className="app-main">
-        <section className="card summary-card">
-          <div
-            className={`net ${closed ? "" : debt.direction === "owedToMe" ? "pos" : "neg"}`}
-            style={
-              closed && outstanding !== 0
-                ? { textDecoration: "line-through", opacity: 0.6 }
-                : undefined
-            }
-          >
-            {formatMoney(outstanding, currency)}
-          </div>
-          <div className="sub">
-            {dirLabel} · opened {formatDate(debt.openedAt)}
-          </div>
-          {debt.status === "settled" && (
-            <div style={{ marginTop: 8 }}>
-              <span className="pill">
-                Settled{debt.settledAt ? ` ${formatDate(debt.settledAt)}` : ""}
+        <Hero
+          net={formatMoney(outstanding, currency)}
+          struck={closed && outstanding !== 0}
+          sub={`${dirLabel} · since ${formatDate(debt.openedAt)}`}
+        >
+          {closed && (
+            <div className="hero-pills">
+              <span>
+                {forgiven ? "Forgiven" : "Settled"}
+                {forgiven && debt.forgivenAt ? ` ${formatDate(debt.forgivenAt)}` : ""}
+                {!forgiven && debt.settledAt ? ` ${formatDate(debt.settledAt)}` : ""}
               </span>
             </div>
           )}
-          {forgiven && (
-            <div style={{ marginTop: 8 }}>
-              <span className="pill">
-                ⛓️‍💥 Forgiven
-                {debt.forgivenAt ? ` ${formatDate(debt.forgivenAt)}` : ""}
-              </span>
-            </div>
-          )}
-        </section>
+        </Hero>
 
         {!closed && outstanding > 0 && (
           <button
-            className="btn primary block"
+            className="btn primary big block"
             onClick={() => (iOwe ? setPaying(true) : setNudging(true))}
           >
             {iOwe ? `Pay ${firstName}` : `Nudge ${firstName}`}
@@ -235,7 +222,7 @@ export function DebtPage() {
                   aria-label="Delete payment"
                   onClick={() => p.id && deletePayment(p.id)}
                 >
-                  ✕
+                  <Icon name="close" size={18} />
                 </button>
               </div>
             ))}
@@ -582,14 +569,14 @@ function RemindersCard({ debtId }: { debtId: number }) {
                   title={recurrence === "none" ? "Dismiss" : "Advance to next"}
                   onClick={() => r.id && completeReminder(r.id)}
                 >
-                  ✓
+                  <Icon name="check" size={18} />
                 </button>
                 <button
                   className="btn ghost danger"
                   aria-label="Delete reminder"
                   onClick={() => r.id && deleteReminder(r.id)}
                 >
-                  ✕
+                  <Icon name="close" size={18} />
                 </button>
               </div>
             );

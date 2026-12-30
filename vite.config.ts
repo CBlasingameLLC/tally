@@ -2,20 +2,22 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
+import { APP_NAME } from "./src/lib/brand";
 
 export default defineConfig({
   plugins: [
     react(),
+    { name: "app-name", transformIndexHtml: (html) => html.replaceAll("%APP_NAME%", APP_NAME) },
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["favicon.svg", "icon.svg", "apple-touch-icon.png"],
       manifest: {
-        name: "Tally — debts with friends",
-        short_name: "Tally",
+        name: `${APP_NAME}: tabs with friends`,
+        short_name: APP_NAME,
         description:
           "A private, on-device tracker for money you've lent to or borrowed from friends.",
-        theme_color: "#0b2b1d",
-        background_color: "#0b2b1d",
+        theme_color: "#d9f24b",
+        background_color: "#d9f24b",
         display: "standalone",
         orientation: "portrait",
         start_url: "/",

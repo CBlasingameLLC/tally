@@ -55,6 +55,8 @@ export async function deletePerson(id: number): Promise<void> {
   await deleteDebts(await db.debts.where("personId").equals(id).primaryKeys());
   for (const trip of trips) await removeTripParticipant(trip.id!, id);
   await db.deals.where("personId").equals(id).delete();
+  await db.favors.where("personId").equals(id).delete();
+  await db.repeats.where("personId").equals(id).delete();
   await removeFromDraftSplits(id);
   await db.people.delete(id);
 }

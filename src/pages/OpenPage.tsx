@@ -1,7 +1,11 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
+import hands from "../assets/hands.svg";
+import shakeDry from "../assets/shake-dry.svg";
+import shake from "../assets/shake.svg";
 import { Header } from "../components/Header";
+import { Hero, toneClass, type Tone } from "../components/Hero";
 import { SenderPicker, useSenderChoice } from "../components/SenderPicker";
 import { ShareSheet } from "../components/ShareSheet";
 import { db } from "../db/db";
@@ -18,8 +22,8 @@ import { usePerson } from "../features/people/api";
 import { useSettings } from "../features/settings";
 import { receivePicks } from "../features/splits/api";
 import { APP_NAME } from "../lib/brand";
-import { describeTerms } from "../lib/deal";
-import { formatDate, formatMoney } from "../lib/format";
+import { describeExtras } from "../lib/deal";
+import { formatDate, formatMoney, formatMoneyBrief } from "../lib/format";
 import {
   decodeMessage,
   type CloseMessage,
@@ -40,14 +44,14 @@ export function OpenPage() {
 
   if (!message) {
     return (
-      <Notice emoji="🤔" title="That link didn't work">
+      <Notice title="That link didn't work">
         It may have been cut off. Ask your friend to send it again.
       </Notice>
     );
   }
   if (message.from.uid === settings.myUid) {
     return (
-      <Notice emoji="📤" title="This one's yours">
+      <Notice title="This one's yours">
         You made this link. Send it to your friend so they can open it.
       </Notice>
     );
@@ -66,9 +70,17 @@ export function OpenPage() {
   }
 }
 
-function Frame({ title, children }: { title: string; children: React.ReactNode }) {
+function Frame({
+  title,
+  tone,
+  children,
+}: {
+  title: string;
+  tone?: Tone;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="app">
+    <div className={toneClass(tone)}>
       <Header
         title={title}
         right={
@@ -82,20 +94,12 @@ function Frame({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-function Notice({
-  emoji,
-  title,
-  children,
-}: {
-  emoji: string;
-  title: string;
-  children?: React.ReactNode;
-}) {
+function Notice({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
     <Frame title={APP_NAME}>
       <div className="empty">
-        <div className="big">{emoji}</div>
-        <h2 style={{ color: "var(--text)" }}>{title}</h2>
+        <img src={hands} alt="" />
+        <h2>{title}</h2>
         {children && <p>{children}</p>}
       </div>
     </Frame>
@@ -113,17 +117,6 @@ function OpenDeal({ message }: { message: DealMessage }) {
 
   if (!sender.ready) return null;
 
-  const headline = {
-    offer:
-      message.round > 1
-        ? `${name} countered`
-        : message.senderLends
-          ? `${name} can spot you`
-          : `${name} wants to borrow`,
-    accept: `${name} said yes 🤝`,
-    decline: `${name} passed`,
-  }[message.action];
-
   async function open() {
     const received = await receiveDeal(message, await sender.resolve());
     if (received.ok) {
@@ -135,24 +128,51 @@ function OpenDeal({ message }: { message: DealMessage }) {
     }
   }
 
+  const amount = formatMoneyBrief(terms.amountCents, terms.currency);
+  const forWhat = terms.description ? ` for ${terms.description}` : "";
+  const offer = message.action === "offer";
+  const agreed = message.action === "accept";
   return (
-    <Frame title={APP_NAME}>
-      <section className="card summary-card">
-        <div className="sub" style={{ marginTop: 0 }}>
-          {headline}
-        </div>
-        <div className="net">{formatMoney(terms.amountCents, terms.currency)}</div>
-        {terms.description && <div className="sub">for {terms.description}</div>}
-        {message.action !== "decline" && (
-          <p style={{ marginBottom: 0 }}>{describeTerms(terms).slice(1).join(" · ")}</p>
+    <Frame title={APP_NAME} tone={offer ? "them" : agreed ? "go" : undefined}>
+      <Hero
+        over={
+          offer
+            ? message.round > 1
+              ? `${name} countered`
+              : message.senderLends
+                ? `${name} can spot you`
+                : `${name} wants to borrow`
+            : agreed
+              ? `${name} shook on it`
+              : `${name} walked away`
+        }
+        net={offer ? amount : agreed ? "Deal!" : "No deal"}
+        sub={
+          <>
+            {offer ? forWhat.trim() : `${amount}${forWhat}`}
+            {message.action !== "decline" && (
+              <>
+                {(!offer || forWhat) && <br />}
+                {describeExtras(terms).join(", ")}
+              </>
+            )}
+          </>
+        }
+      >
+        {message.note && <p className="say">{message.note}</p>}
+        {(offer || agreed) && (
+          <img
+            className={`hero-art ${agreed ? "shaking" : ""}`}
+            src={agreed ? shake : shakeDry}
+            alt=""
+          />
         )}
-        {message.note && <p style={{ marginBottom: 0 }}>“{message.note}”</p>}
-      </section>
+      </Hero>
       {!sender.known && message.action === "offer" && (
         <SenderPicker from={message.from} choice={sender.choice} onChange={sender.setChoice} />
       )}
       {error && <p className="error">{error}</p>}
-      <button className="btn primary block" onClick={open}>
+      <button className="btn primary big block" onClick={open}>
         {message.action === "offer"
           ? "Answer"
           : message.action === "accept"
@@ -184,7 +204,7 @@ function useSharedDebt(debtUid: string, senderMustBeOwed: boolean) {
 
 function MissingDebt({ from }: { from: string }) {
   return (
-    <Notice emoji="🔍" title="That tab isn't on this phone">
+    <Notice title="That tab isn't on this phone">
       This link is about a debt you two agreed to somewhere else. Ask {from} to send you the debt
       first.
     </Notice>
@@ -204,14 +224,14 @@ function OpenPayment({ message }: { message: PaymentMessage }) {
 
   const received = message.action === "received";
   return (
-    <Frame title={APP_NAME}>
-      <div className="empty">
-        <div className="big">{received ? "🎉" : "👀"}</div>
-        <h2 style={{ color: "var(--text)" }}>
-          {received ? `${name} got your ${amount}` : `${name} hasn't seen your ${amount} yet`}
-        </h2>
-        {!received && <p>Check that it went through.</p>}
-      </div>
+    <Frame title={APP_NAME} tone={received ? "go" : "them"}>
+      <Hero
+        over={received ? `${name} got your` : `${name} hasn't seen your`}
+        net={amount}
+        sub={received ? "You're good." : "Check that it went through."}
+      >
+        {received && <img className="hero-art" src={shake} alt="" />}
+      </Hero>
       <button
         className="btn primary block"
         onClick={async () => {
@@ -251,22 +271,18 @@ function ConfirmPayment({
   };
 
   return (
-    <Frame title={APP_NAME}>
-      <section className="card summary-card">
-        <div className="sub" style={{ marginTop: 0 }}>
-          {name} says they sent you
-        </div>
-        <div className="net pos">{amount}</div>
-        <div className="sub">
-          {[
-            debt.description && `for ${debt.description}`,
-            message.note && `via ${message.note}`,
-            formatDate(message.date),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </div>
-      </section>
+    <Frame title={APP_NAME} tone="me">
+      <Hero
+        over={`${name} says they sent you`}
+        net={amount}
+        sub={[
+          debt.description && `for ${debt.description}`,
+          message.note && `via ${message.note}`,
+          formatDate(message.date),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      />
       {existing ? (
         <>
           <p className="hint" style={{ textAlign: "center" }}>
@@ -328,16 +344,16 @@ function OpenClose({ message }: { message: CloseMessage }) {
   if (!debt) return <MissingDebt from={message.from.name} />;
   const forgiven = message.status === "forgiven";
   return (
-    <Frame title={APP_NAME}>
-      <div className="empty">
-        <div className="big">{forgiven ? "⛓️‍💥" : "🤝"}</div>
-        <h2 style={{ color: "var(--text)" }}>
-          {forgiven ? `${name} forgave it` : `${name} called it even`}
-        </h2>
-        <p>
-          {debt.description ? `You're off the hook for ${debt.description}.` : "You're off the hook."}
-        </p>
-      </div>
+    <Frame title={APP_NAME} tone="go">
+      <Hero
+        over={name}
+        net={forgiven ? "Forgave it" : "Called it even"}
+        sub={
+          debt.description ? `You're off the hook for ${debt.description}.` : "You're off the hook."
+        }
+      >
+        <img className="hero-art" src={shake} alt="" />
+      </Hero>
       <button
         className="btn primary block"
         onClick={async () => {
@@ -372,11 +388,11 @@ function OpenSplit({ message }: { message: SplitMessage }) {
     setPicked((prev) => (prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]));
 
   return (
-    <Frame title={message.title}>
-      <p className="hint">
-        {message.from.name} is splitting {money(splitTotalCents(message))} from{" "}
-        {formatDate(message.date)}. Tap everything you had, including anything you shared.
-      </p>
+    <Frame title={message.title} tone="them">
+      <Hero
+        net="Pull yours over"
+        sub={`${message.from.name} is splitting ${money(splitTotalCents(message))} from ${formatDate(message.date)}. Tap everything you had, shared things too.`}
+      />
       {guests.length > 1 && (
         <section className="card">
           <div className="field" style={{ marginBottom: 0 }}>
@@ -406,29 +422,28 @@ function OpenSplit({ message }: { message: SplitMessage }) {
             aria-pressed={picked.includes(item.id)}
             onClick={() => toggle(item.id)}
           >
-            <span className="tick" aria-hidden="true">
-              {picked.includes(item.id) ? "✓" : ""}
-            </span>
-            <span style={{ flex: 1 }}>{item.description}</span>
-            <span style={{ fontVariantNumeric: "tabular-nums" }}>{money(item.amountCents)}</span>
+            <b>{item.description}</b>
+            <span>{money(item.amountCents)}</span>
           </button>
         ))}
       </div>
-      <section className="card">
-        <div className="line" style={{ fontWeight: 700 }}>
-          <span>You, at most</span>
-          <span>{money(picksCeilingCents(message, picked))}</span>
+      <div className="tally-bar">
+        <div className="total">
+          <span>
+            Your side, at most
+            <br />
+            <span className="hint">with tax and tip</span>
+          </span>
+          <b>{money(picksCeilingCents(message, picked))}</b>
         </div>
-        <p className="hint">With your part of tax and tip. Shared items get split, so it may be less.</p>
-      </section>
-      <button
-        className="btn primary block"
-        disabled={who === undefined || picked.length === 0}
-        onClick={() => setSending(true)}
-      >
-        Send my picks to {message.from.name}
-      </button>
-      {who === undefined && <p className="hint">Say which one you are first.</p>}
+        <button
+          className="btn primary big block"
+          disabled={who === undefined || picked.length === 0}
+          onClick={() => setSending(true)}
+        >
+          {who === undefined ? "Say which one you are" : `Send to ${message.from.name}`}
+        </button>
+      </div>
       {sending && who !== undefined && (
         <ShareSheet
           title={`Send to ${message.from.name}`}
@@ -461,7 +476,7 @@ function OpenPicks({ message }: { message: PicksMessage }) {
   if (!result) return null;
   if (!result.split) {
     return (
-      <Notice emoji="🔍" title="That receipt isn't on this phone">
+      <Notice title="That receipt isn't on this phone">
         These picks go with a receipt that was deleted or lives on another phone.
       </Notice>
     );

@@ -1,10 +1,14 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import hands from "../assets/hands.svg";
+import shakeDry from "../assets/shake-dry.svg";
+import shake from "../assets/shake.svg";
 import { DealTermsForm } from "../components/DealTermsForm";
 import { Header } from "../components/Header";
+import { Hero, toneClass } from "../components/Hero";
 import { Modal } from "../components/Modal";
 import { ShareSheet } from "../components/ShareSheet";
-import type { Deal } from "../db/models";
+import type { Deal, DealRound } from "../db/models";
 import {
   acceptDeal,
   counterDeal,
@@ -17,10 +21,11 @@ import {
   counterIdeas,
   currentTerms,
   describeChanges,
+  describeExtras,
   describeTerms,
   outgoingDealMessage,
 } from "../lib/deal";
-import { formatMoney } from "../lib/format";
+import { formatMoneyBrief } from "../lib/format";
 
 /** The text that goes above the link, depending on where things stand. */
 function outgoingText(deal: Deal, name: string): string {
@@ -33,6 +38,46 @@ function outgoingText(deal: Deal, name: string): string {
   return deal.iLend
     ? `${name}, I can spot you${what}: ${summary}. Deal?`
     : `${name}, can you spot me${what}? ${summary}. Deal?`;
+}
+
+/** One person's latest offer, big enough to argue about. */
+function Offer({ round, before }: { round: DealRound; before?: DealRound }) {
+  const { terms } = round;
+  const amount = formatMoneyBrief(terms.amountCents, terms.currency);
+  const was = before && formatMoneyBrief(before.terms.amountCents, before.terms.currency);
+  return (
+    <div className="offer">
+      <div className={`ask ${amount.length > 6 ? "long" : ""}`}>{amount}</div>
+      {was && was !== amount && <s aria-label={`was ${was}`}>{was}</s>}
+      <ul>
+        {describeExtras(terms).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+      {round.note && <p className="say">{round.note}</p>}
+    </div>
+  );
+}
+
+/** Every round so far, for when it's gone back and forth enough to lose track. */
+function History({ deal, name }: { deal: Deal; name: string }) {
+  if (deal.rounds.length < 3) return null;
+  return (
+    <details className="history">
+      <summary>How you got here</summary>
+      <ol>
+        {deal.rounds.map((round, i) => (
+          <li key={i}>
+            {round.by === "me" ? "You" : name}:{" "}
+            {(i === 0
+              ? describeTerms(round.terms)
+              : describeChanges(deal.rounds[i - 1].terms, round.terms)
+            ).join(", ")}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
 }
 
 export function DealPage() {
@@ -48,16 +93,8 @@ export function DealPage() {
 
   if (!deal || !person) return null;
   const name = person.name.split(/\s+/)[0];
-  const terms = currentTerms(deal);
   const canSend =
     deal.status === "theirMove" || (deal.status !== "myMove" && deal.closedBy === "me");
-
-  const headline = {
-    myMove: "Your move",
-    theirMove: `Waiting on ${name}`,
-    agreed: "It's a deal 🤝",
-    declined: "No deal",
-  }[deal.status];
 
   async function remove() {
     if (!confirm("Delete this negotiation? Anything already on the tab stays.")) return;
@@ -65,114 +102,24 @@ export function DealPage() {
     navigate("/", { replace: true });
   }
 
+  const over = deal.status === "agreed" || deal.status === "declined";
   return (
-    <div className="app">
-      <Header title={person.name} back />
-      <main className="app-main">
-        <section className="card summary-card">
-          <div className="net" style={{ fontSize: "1.7rem" }}>
-            {headline}
-          </div>
-          <div className="sub">
-            {deal.iLend ? `You lend ${name}` : `${name} lends you`}{" "}
-            {formatMoney(terms.amountCents, terms.currency)}
-            {terms.description ? ` for ${terms.description}` : ""}
-          </div>
-        </section>
-
-        <div className="thread">
-          {deal.rounds.map((round, i) => (
-            <div key={i} className={`bubble ${round.by}`}>
-              <div className="who">
-                {round.by === "me" ? "You" : name}
-                {i === 0 ? " offered" : " countered"}
-              </div>
-              <ul>
-                {(i === 0
-                  ? describeTerms(round.terms)
-                  : describeChanges(deal.rounds[i - 1].terms, round.terms)
-                ).map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-              {round.note && <p className="note">“{round.note}”</p>}
-            </div>
-          ))}
-        </div>
-
-        {deal.status === "myMove" && (
-          <div className="stack">
-            <button
-              className="btn primary block"
-              onClick={async () => {
-                await acceptDeal(deal.id!);
-                setSending(true);
-              }}
-            >
-              Deal
-            </button>
-            {counterIdeas(terms, deal.iLend).length > 0 && (
-              <div className="chip-list">
-                {counterIdeas(terms, deal.iLend).map((idea) => (
-                  <button
-                    key={idea.label}
-                    type="button"
-                    className="chip"
-                    onClick={async () => {
-                      await counterDeal(deal.id!, idea.terms);
-                      setSending(true);
-                    }}
-                  >
-                    {idea.label}
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className="btn-row">
-              <button className="btn" onClick={() => setCountering(true)}>
-                Counter
-              </button>
-              <button
-                className="btn danger"
-                onClick={async () => {
-                  await declineDeal(deal.id!);
-                  setSending(true);
-                }}
-              >
-                No deal
-              </button>
-            </div>
-          </div>
-        )}
-
-        {canSend && (
-          <button
-            className={`btn block ${deal.status === "theirMove" || deal.status === "agreed" ? "primary" : ""}`}
-            onClick={() => setSending(true)}
-          >
-            {deal.status === "theirMove" ? `Send it to ${name}` : `Let ${name} know`}
-          </button>
-        )}
-        {deal.status === "agreed" && deal.debtId !== undefined && (
-          <Link className="btn block link-btn" to={`/debt/${deal.debtId}`}>
-            See it on the tab
-          </Link>
-        )}
-        {deal.status === "theirMove" && (
-          <p className="hint">
-            {name}'s answer comes back as a link. Open it here, or copy it and use + then Open a
-            link.
-          </p>
-        )}
-        <button className="btn danger block" onClick={remove}>
-          Delete negotiation
-        </button>
-      </main>
-
+    <>
+      {over ? (
+        <ClosedDeal deal={deal} name={name} onSend={() => setSending(true)} onDelete={remove} />
+      ) : (
+        <Table
+          deal={deal}
+          name={name}
+          onCounter={() => setCountering(true)}
+          onSend={() => setSending(true)}
+          onDelete={remove}
+        />
+      )}
       {countering && (
         <Modal title="Counteroffer" onClose={() => setCountering(false)}>
           <DealTermsForm
-            initial={terms}
+            initial={currentTerms(deal)}
             submitLabel="Counter"
             onSubmit={async (next, note) => {
               await counterDeal(deal.id!, next, note);
@@ -187,7 +134,7 @@ export function DealPage() {
           title={`Send to ${name}`}
           hint={
             deal.status === "theirMove"
-              ? `${name} can accept, counter, or pass.`
+              ? `${name} can shake on it, counter, or walk away.`
               : `Opening it updates ${name}'s copy.`
           }
           text={outgoingText(deal, name)}
@@ -195,6 +142,183 @@ export function DealPage() {
           onClose={() => setSending(false)}
         />
       )}
+    </>
+  );
+}
+
+/** Still haggling: their side on top, mine below, hands reaching between. */
+function Table({
+  deal,
+  name,
+  onCounter,
+  onSend,
+  onDelete,
+}: {
+  deal: Deal;
+  name: string;
+  onCounter: () => void;
+  onSend: () => void;
+  onDelete: () => void;
+}) {
+  const myMove = deal.status === "myMove";
+  const terms = currentTerms(deal);
+  const theirs = deal.rounds.filter((r) => r.by === "them");
+  const mine = deal.rounds.filter((r) => r.by === "me");
+  const ideas = myMove ? counterIdeas(terms, deal.iLend) : [];
+
+  return (
+    <div className="app tone-them">
+      <Header title={myMove ? "Your move" : `Waiting on ${name}`} back />
+      <main className="sides">
+        <section className={`side them ${myMove ? "" : "dim"}`}>
+          <div className="side-head">
+            <h2>
+              {name}
+              {theirs.length === 0 ? "" : deal.iLend ? " wants" : " offers"}
+            </h2>
+            {terms.description && <span>{terms.description}</span>}
+          </div>
+          {theirs.length > 0 ? (
+            <Offer round={theirs[theirs.length - 1]} before={theirs[theirs.length - 2]} />
+          ) : (
+            <p>Hasn't answered yet.</p>
+          )}
+        </section>
+        <img className="sides-shake" src={shakeDry} alt="" />
+        <section className={`side me ${myMove ? "dim" : ""}`}>
+          <div className="side-head">
+            <h2>{mine.length === 0 ? "You" : deal.iLend ? "You'd lend" : "You want"}</h2>
+          </div>
+          {mine.length > 0 ? (
+            <Offer round={mine[mine.length - 1]} before={mine[mine.length - 2]} />
+          ) : (
+            <p style={{ margin: "4px 0 0" }}>
+              {deal.iLend ? "You'd be the one lending." : "You'd be the one paying it back."}
+            </p>
+          )}
+          {ideas.length > 0 && (
+            <div className="chip-list" style={{ marginTop: 14 }}>
+              {ideas.map((idea) => (
+                <button
+                  key={idea.label}
+                  type="button"
+                  className="chip"
+                  onClick={async () => {
+                    await counterDeal(deal.id!, idea.terms);
+                    onSend();
+                  }}
+                >
+                  {idea.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <History deal={deal} name={name} />
+          <div className="spacer" />
+          <div className="stack">
+            {myMove ? (
+              <>
+                <button
+                  className="btn primary big block"
+                  onClick={() => acceptDeal(deal.id!)}
+                >
+                  Shake on it
+                </button>
+                <div className="btn-row">
+                  <button className="btn paper" onClick={onCounter}>
+                    Counter
+                  </button>
+                  <button
+                    className="btn ink"
+                    onClick={async () => {
+                      await declineDeal(deal.id!);
+                      onSend();
+                    }}
+                  >
+                    Walk away
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <button className="btn primary big block" onClick={onSend}>
+                  Send it to {name}
+                </button>
+                <p className="hint">
+                  {name}'s answer comes back as a link. Open it here, or copy it and use + then
+                  Open a link.
+                </p>
+              </>
+            )}
+            <button className="btn ghost" onClick={onDelete}>
+              Delete negotiation
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+function ClosedDeal({
+  deal,
+  name,
+  onSend,
+  onDelete,
+}: {
+  deal: Deal;
+  name: string;
+  onSend: () => void;
+  onDelete: () => void;
+}) {
+  const terms = currentTerms(deal);
+  const agreed = deal.status === "agreed";
+  const amount = formatMoneyBrief(terms.amountCents, terms.currency);
+  return (
+    <div className={toneClass(agreed ? "go" : undefined)}>
+      <Header title={name} back />
+      <main className="app-main">
+        <Hero
+          net={agreed ? "Deal!" : "No deal"}
+          sub={
+            <>
+              {deal.iLend ? `You lend ${name}` : `${name} lends you`} {amount}
+              {terms.description ? ` for ${terms.description}` : ""}
+              {agreed && (
+                <>
+                  <br />
+                  {describeExtras(terms).join(", ")}
+                </>
+              )}
+            </>
+          }
+        >
+          {agreed && <img className="hero-art shaking" src={shake} alt="" />}
+        </Hero>
+        {!agreed && (
+          <div className="empty">
+            <img src={hands} alt="" style={{ filter: "grayscale(1)", opacity: 0.5 }} />
+            <p>Nothing went on either tab.</p>
+          </div>
+        )}
+        {deal.closedBy === "me" && (
+          <button className={`btn block ${agreed ? "primary big" : ""}`} onClick={onSend}>
+            Let {name} know
+          </button>
+        )}
+        {deal.closedBy === "me" && agreed && (
+          <p className="hint">It's on your tab. It lands on {name}'s when you send this.</p>
+        )}
+        {agreed && deal.debtId !== undefined && (
+          <Link className="btn block link-btn" to={`/debt/${deal.debtId}`}>
+            See it on the tab
+          </Link>
+        )}
+        <History deal={deal} name={name} />
+        <button className="btn danger block" onClick={onDelete}>
+          Delete negotiation
+        </button>
+      </main>
     </div>
   );
 }

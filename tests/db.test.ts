@@ -5,9 +5,10 @@ import "fake-indexeddb/auto";
 import Dexie from "dexie";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db, updateSettings } from "../src/db/db";
-import { ME_ID, type Debt } from "../src/db/models";
+import { ME_ID, type Debt, type Repeat } from "../src/db/models";
 import { overallSummary, personNets } from "../src/features/balances";
 import { addDebt, deleteDebt, setDebtStatus } from "../src/features/debts/api";
+import { addFavor, setFavorDone } from "../src/features/favors/api";
 import { addPayment, deletePayment } from "../src/features/payments/api";
 import { addPerson, deletePerson } from "../src/features/people/api";
 import { addReceipt } from "../src/features/receipts/api";
@@ -15,6 +16,7 @@ import {
   addReminder,
   dueReminders,
 } from "../src/features/reminders/api";
+import { addRepeat, deleteRepeat, postDueRepeats } from "../src/features/repeats/api";
 import {
   addTrip,
   addTripExpense,
@@ -284,5 +286,138 @@ describe("upgrading from version 2", () => {
     expect((await db.debts.get(1))?.settledAt).toBe(paidOn);
     expect((await db.debts.get(2))?.settledAt).toBeUndefined();
     expect((await db.receipts.toArray()).map((r) => r.debtId)).toEqual([2]);
+  });
+});
+
+describe("favors", () => {
+  it("shows what's still owed first and can be undone", async () => {
+    const sam = await addPerson("Sam");
+    const coffee = await addFavor(sam, "owedToMe", "  a coffee ");
+    await addFavor(sam, "iOwe", "a ride");
+    expect((await db.favors.get(coffee))!.what).toBe("a coffee");
+
+    await setFavorDone(coffee, true);
+    expect((await db.favors.get(coffee))!.doneAt).toBeDefined();
+    await setFavorDone(coffee, false);
+    expect((await db.favors.get(coffee))!.doneAt).toBeUndefined();
+  });
+
+  it("never touches a balance", async () => {
+    const sam = await addPerson("Sam");
+    await addFavor(sam, "owedToMe", "dinner");
+    expect(await personNets(sam)).toEqual([{ currency: "USD", netCents: 0 }]);
+  });
+
+  it("forgiving a debt lets them off the favor that sweetened it, not others", async () => {
+    const sam = await addPerson("Sam");
+    const debtId = await lend(sam);
+    const perk = await db.favors.add({
+      personId: sam,
+      direction: "owedToMe",
+      what: "does the dishes",
+      debtId,
+      createdAt: 1,
+    });
+    const other = await addFavor(sam, "owedToMe", "a coffee");
+    await setDebtStatus(debtId, "forgiven");
+    expect((await db.favors.get(perk))!.doneAt).toBeDefined();
+    expect((await db.favors.get(other))!.doneAt).toBeUndefined();
+  });
+
+  it("goes away with the debt or the person", async () => {
+    const sam = await addPerson("Sam");
+    const debtId = await lend(sam);
+    await db.favors.add({ personId: sam, direction: "owedToMe", what: "x", debtId, createdAt: 1 });
+    await deleteDebt(debtId);
+    expect(await db.favors.count()).toBe(0);
+    await addFavor(sam, "iOwe", "y");
+    await deletePerson(sam);
+    expect(await db.favors.count()).toBe(0);
+  });
+});
+
+describe("repeating tabs", () => {
+  const rent = (personId: number, startsOn: number, every: Repeat["every"] = "monthly") =>
+    addRepeat({
+      personId,
+      direction: "owedToMe",
+      amountCents: 45_000,
+      currency: "USD",
+      description: "Rent",
+      every,
+      startsOn,
+    });
+  const debtsByDate = () => db.debts.orderBy("openedAt").toArray();
+
+  it("puts today's on the tab right away and waits for the next", async () => {
+    const sam = await addPerson("Sam");
+    const id = await rent(sam, Date.now());
+    expect(await personNets(sam)).toEqual([{ currency: "USD", netCents: 45_000 }]);
+    expect((await db.repeats.get(id))!.nextAt).toBeGreaterThan(Date.now());
+    expect(await postDueRepeats()).toBe(0);
+  });
+
+  it("holds off until the first day", async () => {
+    const sam = await addPerson("Sam");
+    await rent(sam, Date.now() + 3 * DAY);
+    expect(await db.debts.count()).toBe(0);
+  });
+
+  it("catches up on missed months, keeping the 31st at month end", async () => {
+    const sam = await addPerson("Sam");
+    await db.repeats.add({
+      personId: sam,
+      direction: "iOwe",
+      amountCents: 1_000,
+      currency: "USD",
+      description: "Power",
+      every: "monthly",
+      nextAt: new Date(2026, 0, 31).getTime(),
+      anchorDay: 31,
+      createdAt: 1,
+    });
+    expect(await postDueRepeats(new Date(2026, 3, 1).getTime())).toBe(3);
+    expect((await debtsByDate()).map((d) => d.description)).toEqual([
+      "Power (Jan 31)",
+      "Power (Feb 28)",
+      "Power (Mar 31)",
+    ]);
+  });
+
+  it("charges once even when two catch-ups run together", async () => {
+    const sam = await addPerson("Sam");
+    await db.repeats.add({
+      personId: sam,
+      direction: "owedToMe",
+      amountCents: 1_000,
+      currency: "USD",
+      description: "Rent",
+      every: "weekly",
+      nextAt: Date.now() - DAY,
+      anchorDay: 1,
+      createdAt: 1,
+    });
+    const posted = await Promise.all([postDueRepeats(), postDueRepeats()]);
+    expect(posted.reduce((a, b) => a + b)).toBe(1);
+    expect(await db.debts.count()).toBe(1);
+  });
+
+  it("stopping it leaves what's already on the tab", async () => {
+    const sam = await addPerson("Sam");
+    await deleteRepeat(await rent(sam, Date.now()));
+    expect(await db.debts.count()).toBe(1);
+    expect(await db.repeats.count()).toBe(0);
+  });
+
+  it("survives a backup, along with favors", async () => {
+    const sam = await addPerson("Sam");
+    await rent(sam, Date.now());
+    await addFavor(sam, "iOwe", "a ride");
+    const json = JSON.stringify(await buildBackup());
+    await db.repeats.clear();
+    await db.favors.clear();
+    await restoreBackup(json);
+    expect((await db.repeats.toArray())[0].description).toBe("Rent");
+    expect((await db.favors.toArray())[0].what).toBe("a ride");
   });
 });

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Header } from "../components/Header";
+import { Hero, toneClass } from "../components/Hero";
+import { Icon } from "../components/Icon";
 import { ReceiptCapture } from "../components/ReceiptCapture";
 import { ShareSheet } from "../components/ShareSheet";
 import { ME_ID, type Split } from "../db/models";
@@ -265,7 +267,7 @@ function DraftSplit({ split, options }: { split: Split; options: ParticipantOpti
                     updateSplit(id, (s) => ({ items: s.items.filter((it) => it.id !== item.id) }))
                   }
                 >
-                  ✕
+                  <Icon name="close" size={18} />
                 </button>
               </div>
               <div className="chip-list">
@@ -387,19 +389,17 @@ function PostedSplit({ split, options }: { split: Split; options: ParticipantOpt
   }
 
   return (
-    <div className="app">
+    <div className={toneClass("ground")}>
       <Header title={split.title} back />
       <main className="app-main">
-        <section className="card summary-card">
-          <div className="net">{money(splitTotalCents(split))}</div>
-          <div className="sub">
-            {formatDate(split.date)} ·{" "}
-            {split.paidByParticipantId === ME_ID
+        <Hero
+          net={money(splitTotalCents(split))}
+          sub={`${
+            split.paidByParticipantId === ME_ID
               ? "You"
-              : participantLabel(split.paidByParticipantId, options)}{" "}
-            paid
-          </div>
-        </section>
+              : participantLabel(split.paidByParticipantId, options)
+          } paid, ${formatDate(split.date)}`}
+        />
         {split.participantIds.map((pid) => {
           const breakdown = shareBreakdown(split, pid);
           const owed = debts?.find((d) =>

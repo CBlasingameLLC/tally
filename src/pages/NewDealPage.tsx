@@ -22,7 +22,7 @@ export function NewDealPage() {
 
   return (
     <div className="app">
-      <Header title="Make a deal" back />
+      <Header title="New offer" back />
       <main className="app-main">
         <section className="card">
           <div className="field">

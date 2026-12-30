@@ -1,55 +1,95 @@
-/* ---------- Design tokens ---------- */
+/* ---------- Type ---------- */
+/* Rubik (OFL), bundled so the app never fetches a font. */
+@font-face {
+  font-family: "Rubik";
+  src: url("@fontsource-variable/rubik/files/rubik-latin-wght-normal.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Rubik";
+  src: url("@fontsource-variable/rubik/files/rubik-latin-ext-wght-normal.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* ---------- Design tokens ----------
+   Blue is always you, orange is always them, on whichever phone is looking.
+   Lime is the ground you meet on, and the button that moves things along. */
 :root {
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
-    Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --font-sans: "Rubik", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
-  --bg: #f6f6f2;
+  --ink: #141a3a;
+  --me: #2340e0;
+  --on-me: #ffffff;
+  --them: #ff7a3d;
+  --on-them: var(--ink);
+  --go: #d9f24b;
+  /* Solid dark buttons and badges; lifted off the page at night. */
+  --solid: var(--ink);
+  --on-go: var(--ink);
+
+  --bg: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f0f1ee;
-  --text: #17201b;
-  --muted: #667085;
-  --border: #e4e6e1;
-  --accent: #0b6b4f;
+  --surface-2: #eceff8;
+  --text: var(--ink);
+  --muted: #4f5776;
+  --border: #dfe3f0;
+  --accent: #2340e0;
   --accent-contrast: #ffffff;
-  --positive: #0b6b4f;
-  --negative: #b3261e;
-  --shadow: 0 1px 2px rgba(16, 24, 20, 0.06), 0 4px 16px rgba(16, 24, 20, 0.04);
+  --positive: #2340e0;
+  --negative: #b8420f;
+  --danger: #c4183c;
+  /* The home screen's ground, which goes dark at night. */
+  --ground: var(--go);
+  --on-ground: var(--on-go);
 
-  --radius: 14px;
-  --radius-sm: 10px;
-  --gap: 12px;
+  --radius: 20px;
+  --radius-sm: 14px;
+  --gap: 16px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 :root[data-theme="dark"] {
-  --bg: #0b0f0d;
-  --surface: #141c18;
-  --surface-2: #1c2621;
-  --text: #eef2ef;
-  --muted: #9aa6a0;
-  --border: #26312b;
-  --accent: #7ee0b8;
-  --accent-contrast: #06231a;
-  --positive: #7ee0b8;
-  --negative: #ff8a80;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.3);
+  --bg: #0d1130;
+  --surface: #181e4a;
+  --surface-2: #252c61;
+  --text: #ffffff;
+  --muted: #b6bde0;
+  --border: #323a78;
+  --accent: #a3b3ff;
+  --accent-contrast: #141a3a;
+  --positive: #a3b3ff;
+  --negative: #ff9d6e;
+  --danger: #ff8fa3;
+  --solid: #323c80;
+  --ground: #0d1130;
+  --on-ground: #d9f24b;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0b0f0d;
-    --surface: #141c18;
-    --surface-2: #1c2621;
-    --text: #eef2ef;
-    --muted: #9aa6a0;
-    --border: #26312b;
-    --accent: #7ee0b8;
-    --accent-contrast: #06231a;
-    --positive: #7ee0b8;
-    --negative: #ff8a80;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.3);
+    --bg: #0d1130;
+    --surface: #181e4a;
+    --surface-2: #252c61;
+    --text: #ffffff;
+    --muted: #b6bde0;
+    --border: #323a78;
+    --accent: #a3b3ff;
+    --accent-contrast: #141a3a;
+    --positive: #a3b3ff;
+    --negative: #ff9d6e;
+    --danger: #ff8fa3;
+    --solid: #323c80;
+  --ground: #0d1130;
+    --on-ground: #d9f24b;
   }
 }
 
@@ -114,55 +154,126 @@ button {
   position: sticky;
   top: 0;
   z-index: 10;
-  padding: calc(var(--safe-top) + 14px) var(--gap) 12px;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: saturate(1.4) blur(10px);
-  border-bottom: 1px solid var(--border);
+  padding: calc(var(--safe-top) + 12px) var(--gap) 8px;
+  background: var(--head, var(--bg));
+  color: var(--on-head, var(--text));
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  min-height: calc(var(--safe-top) + 64px);
+}
+.app-header .btn.ghost {
+  color: inherit;
 }
 .app-header h1 {
-  font-size: 1.2rem;
+  font-size: 1.45rem;
+  font-weight: 900;
+  letter-spacing: -0.02em;
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A page can take a side: its header and hero share one color. */
+.tone-ground {
+  --head: var(--ground);
+  --on-head: var(--on-ground);
+}
+/* On blue, orange, and lime, plain ink stands out in both themes. */
+.tone-me .app-header,
+.tone-them .app-header,
+.tone-go .app-header,
+.side {
+  --solid: var(--ink);
+}
+.tone-me {
+  --head: var(--me);
+  --on-head: var(--on-me);
+}
+.tone-them {
+  --head: var(--them);
+  --on-head: var(--on-them);
+}
+.tone-go {
+  --head: var(--go);
+  --on-head: var(--on-go);
+}
+.hero {
+  margin: calc(-1 * var(--gap)) calc(-1 * var(--gap)) 0;
+  padding: 0 20px 22px;
+  background: var(--head, var(--bg));
+  color: var(--on-head, var(--text));
+}
+.hero .net {
+  font-size: clamp(2.6rem, 17vw, 4.4rem);
+  font-weight: 900;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+.hero .net.long {
+  font-size: clamp(2rem, 11vw, 3.2rem);
+}
+.hero .net.words {
+  font-size: clamp(2.2rem, 11.5vw, 3.2rem);
+}
+.hero .sub {
+  font-size: 1.05rem;
+  font-weight: 500;
+  margin-top: 6px;
+}
+.hero .hero-art {
+  display: block;
+  width: calc(100% + 40px);
+  margin: 6px -20px -22px;
+}
+.hero .hint {
+  color: inherit;
+}
+.hero-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.hero-pills > * {
+  background: #ffffff;
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+a.hero-pills-link {
+  background: var(--solid);
+  color: #ffffff;
 }
 .app-main {
   flex: 1;
   padding: var(--gap);
-  padding-bottom: calc(var(--safe-bottom) + 96px);
+  padding-bottom: calc(var(--safe-bottom) + 40px);
   display: flex;
   flex-direction: column;
   gap: var(--gap);
+}
+.app-main.with-dock {
+  padding-bottom: calc(var(--safe-bottom) + 110px);
 }
 
 /* ---------- Cards ---------- */
 .card {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 2px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 14px;
+  padding: 16px;
 }
-.summary-card {
-  text-align: center;
-  padding: 20px 16px;
-}
-.summary-card .net {
-  font-size: 2.4rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+.card .net {
+  font-size: 2.6rem;
+  font-weight: 900;
+  letter-spacing: -0.035em;
   font-variant-numeric: tabular-nums;
-}
-.summary-card .net.pos {
-  color: var(--positive);
-}
-.summary-card .net.neg {
-  color: var(--negative);
-}
-.summary-card .sub {
-  color: var(--muted);
-  margin-top: 6px;
-  font-size: 0.9rem;
 }
 .summary-split {
   display: flex;
@@ -177,12 +288,10 @@ button {
 }
 .summary-split .label {
   color: var(--muted);
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 0.85rem;
 }
 .summary-split .value {
-  font-weight: 600;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   margin-top: 4px;
 }
@@ -203,20 +312,23 @@ button {
   display: flex;
   align-items: center;
   gap: 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--surface-2);
+  border: none;
   border-radius: var(--radius);
-  padding: 12px 14px;
+  padding: 13px 16px;
+  min-height: 64px;
   width: 100%;
+  color: var(--text);
+  font: inherit;
   text-align: left;
   cursor: pointer;
 }
 .row .avatar {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-contrast);
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: var(--solid);
+  color: var(--go);
   display: grid;
   place-items: center;
   font-weight: 700;
@@ -227,14 +339,17 @@ button {
   min-width: 0;
 }
 .row .title {
-  font-weight: 600;
+  font-weight: 700;
+  font-size: 1.05rem;
 }
 .row .meta {
   color: var(--muted);
   font-size: 0.85rem;
 }
 .row .amount {
-  font-weight: 700;
+  font-weight: 900;
+  font-size: 1.1rem;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -261,49 +376,196 @@ button {
 /* ---------- Buttons ---------- */
 .btn {
   appearance: none;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: none;
+  background: var(--surface-2);
   color: var(--text);
-  border-radius: var(--radius-sm);
-  padding: 12px 16px;
-  font-size: 1rem;
-  font-weight: 600;
+  border-radius: 18px;
+  padding: 14px 18px;
+  min-height: 50px;
+  font-size: 1.05rem;
+  font-weight: 700;
   cursor: pointer;
 }
 .btn:active {
   transform: translateY(1px);
 }
 .btn.primary {
-  background: var(--accent);
-  color: var(--accent-contrast);
-  border-color: transparent;
+  background: var(--go);
+  color: var(--on-go);
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+.btn.big {
+  min-height: 64px;
+  font-size: 1.35rem;
+}
+.btn.ink {
+  background: var(--solid);
+  color: #ffffff;
+}
+.btn.paper {
+  background: #ffffff;
+  color: var(--ink);
 }
 .btn.danger {
-  color: var(--negative);
+  background: transparent;
+  color: var(--danger);
 }
 .btn.block {
   width: 100%;
 }
 .btn.ghost {
   background: transparent;
-  border-color: transparent;
   color: var(--accent);
-  padding: 8px;
+  padding: 8px 10px;
+  min-height: 44px;
+  min-width: 44px;
+}
+.btn.with-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.btn.check {
+  background: transparent;
+  border: 2px solid var(--muted);
+}
+.btn.check[aria-pressed="true"] {
+  background: var(--go);
+  color: var(--on-go);
+  border-color: transparent;
+}
+.btn.icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  min-height: 46px;
+  padding: 0;
+  border-radius: 15px;
+  flex-shrink: 0;
+}
+.app-header .btn.icon {
+  background: var(--solid);
+  color: #ffffff;
 }
 .fab {
   position: fixed;
   right: max(16px, env(safe-area-inset-right));
-  bottom: calc(var(--safe-bottom) + 24px);
+  bottom: calc(var(--safe-bottom) + 20px);
   z-index: 20;
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  border: none;
-  background: var(--accent);
-  color: var(--accent-contrast);
-  font-size: 1.8rem;
-  box-shadow: var(--shadow);
+  width: 64px;
+  height: 64px;
+  border-radius: 22px;
+  border: 3px solid var(--bg);
+  background: var(--go);
+  color: var(--on-go);
+  display: grid;
+  place-items: center;
   cursor: pointer;
+}
+
+/* The two things people come here to do, always under the thumb. */
+.dock {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 0;
+  z-index: 20;
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  gap: 10px;
+  padding: 12px var(--gap) calc(var(--safe-bottom) + 14px);
+  background: var(--bg);
+}
+.dock .btn {
+  min-height: 58px;
+}
+.dock .btn:not(.icon) {
+  flex: 1;
+  padding: 0 10px;
+}
+.dock .btn.icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 18px;
+}
+
+/* ---------- Tug bars: whose way a tab is leaning ---------- */
+.tug {
+  position: relative;
+  display: block;
+  min-height: 74px;
+  border-radius: var(--radius);
+  background: var(--them);
+  color: var(--on-them);
+  overflow: hidden;
+}
+.tug-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 10px 130px 10px 16px;
+  text-align: left;
+}
+/* The same words twice, one per color, so they stay readable where the
+   halves meet. */
+.tug-mine {
+  background: var(--me);
+  color: var(--on-me);
+  clip-path: inset(0 calc(100% - var(--share)) 0 0);
+  transition: clip-path 500ms cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.tug-rope {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--share);
+  width: 7px;
+  margin-left: -3px;
+  background: var(--bg);
+  transition: left 500ms cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.tug-label b,
+.tug-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tug-label b {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.tug-label span {
+  font-size: 0.9rem;
+}
+.tug-tag {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  background: #ffffff;
+  color: var(--ink);
+  border-radius: 14px;
+  padding: 7px 12px 6px;
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+.tug-tag b {
+  font-size: 1.15rem;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+.tug.even {
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 /* ---------- Forms ---------- */
@@ -316,7 +578,7 @@ button {
 .field label {
   font-size: 0.85rem;
   color: var(--muted);
-  font-weight: 600;
+  font-weight: 500;
 }
 .field input,
 .field select,
@@ -326,7 +588,7 @@ button {
   font-family: inherit;
   font-size: 1rem;
   padding: 12px 14px;
-  border: 1px solid var(--border);
+  border: 2px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
@@ -345,7 +607,7 @@ button {
 .field .num {
   font-variant-numeric: tabular-nums;
   text-align: right;
-  font-family: var(--font-mono);
+  font-weight: 700;
 }
 .field-row {
   display: flex;
@@ -370,16 +632,18 @@ button {
   flex: 1;
   border: none;
   background: transparent;
-  color: var(--muted);
+  color: var(--text);
   padding: 10px;
-  border-radius: 8px;
-  font-weight: 600;
+  min-height: 44px;
+  border-radius: 12px;
+  font-size: 0.95rem;
+  font-weight: 500;
   cursor: pointer;
 }
 .segmented button.active {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow);
+  background: var(--solid);
+  color: #ffffff;
+  font-weight: 700;
 }
 
 /* ---------- Forgive-debt chain-break animation ---------- */
@@ -468,19 +732,20 @@ button {
 }
 .chip {
   appearance: none;
-  border: 1px solid var(--border);
+  border: none;
   background: var(--surface-2);
   color: var(--text);
-  border-radius: 999px;
-  padding: 8px 14px;
-  font-size: 0.85rem;
-  font-weight: 600;
+  border-radius: 14px;
+  padding: 10px 15px;
+  min-height: 42px;
+  font-size: 0.95rem;
+  font-weight: 500;
   cursor: pointer;
 }
 .chip.active {
-  background: var(--accent);
-  color: var(--accent-contrast);
-  border-color: transparent;
+  background: var(--me);
+  color: var(--on-me);
+  font-weight: 700;
 }
 
 /* ---------- Misc ---------- */
@@ -496,13 +761,23 @@ button {
   font-size: 2.5rem;
   margin-bottom: 8px;
 }
+.empty img {
+  width: 170px;
+  margin-bottom: 4px;
+}
+.empty h2 {
+  color: var(--text);
+  font-size: 1.5rem;
+  font-weight: 900;
+}
 .section-title {
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  font-weight: 700;
-  margin: 4px 2px;
+  font-size: 1.1rem;
+  letter-spacing: -0.01em;
+  font-weight: 900;
+  margin: 6px 2px 0;
+}
+.card > .section-title {
+  margin: 0 0 10px;
 }
 .disclaimer {
   font-size: 0.78rem;
@@ -514,12 +789,16 @@ button {
 }
 .pill {
   display: inline-block;
-  font-size: 0.72rem;
+  font-size: 0.85rem;
   font-weight: 700;
-  padding: 3px 8px;
+  padding: 6px 12px;
   border-radius: 999px;
   background: var(--surface-2);
   color: var(--muted);
+}
+.hero .pill {
+  background: #ffffff;
+  color: var(--ink);
 }
 
 /* ---------- Action menu + button rows ---------- */
@@ -540,15 +819,16 @@ button {
   cursor: default;
 }
 a.btn {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   text-align: center;
 }
-a.btn.block,
-a.btn.link-btn {
-  display: block;
+a.btn.block {
+  display: flex;
 }
 .btn.ghost.danger {
-  color: var(--negative);
+  color: var(--danger);
 }
 .message-link {
   color: var(--accent);
@@ -557,8 +837,11 @@ a.btn.link-btn {
   white-space: nowrap;
 }
 .error {
-  color: var(--negative);
+  color: var(--danger);
   margin: 0;
+}
+.hint a {
+  text-decoration: underline;
 }
 .hint {
   color: var(--muted);
@@ -578,43 +861,138 @@ a.btn.link-btn {
   overflow-y: auto;
 }
 
-/* ---------- Deals: a negotiation reads like a text thread ---------- */
-.thread {
+/* ---------- Deals: their side, your side, and a handshake between ---------- */
+.sides {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 10px;
 }
-.bubble {
-  max-width: 85%;
-  padding: 12px 14px;
-  border-radius: 18px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+.side {
+  position: relative;
+  padding: 0 20px;
 }
-.bubble.them {
-  align-self: flex-start;
-  border-bottom-left-radius: 4px;
+.side.them {
+  background: var(--them);
+  color: var(--on-them);
+  padding-bottom: 92px;
 }
-.bubble.me {
-  align-self: flex-end;
-  border-bottom-right-radius: 4px;
-  background: var(--accent);
-  border-color: transparent;
-  color: var(--accent-contrast);
+.side.me {
+  flex: 1;
+  background: var(--me);
+  color: var(--on-me);
+  padding-top: 84px;
+  padding-bottom: calc(var(--safe-bottom) + 20px);
+  display: flex;
+  flex-direction: column;
 }
-.bubble .who {
-  font-size: 0.75rem;
-  font-weight: 700;
+.side.dim > .offer {
   opacity: 0.75;
 }
-.bubble ul {
-  margin: 4px 0 0;
+.side-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.side-head h2 {
+  font-size: 1.5rem;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+.side-head span {
+  font-weight: 500;
+  text-align: right;
+}
+.offer .ask {
+  font-size: clamp(3rem, 21vw, 5.2rem);
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.05em;
+}
+.offer .ask.long {
+  font-size: clamp(2.2rem, 13vw, 3.4rem);
+}
+.side.me .offer .ask {
+  font-size: clamp(2.4rem, 14vw, 3.4rem);
+}
+.offer s {
+  font-weight: 500;
+  font-size: 1.05rem;
+  opacity: 0.8;
+}
+.offer ul {
+  margin: 2px 0 0;
   padding: 0;
   list-style: none;
-  font-weight: 600;
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.4;
 }
-.bubble .note {
-  margin: 6px 0 0;
+.say {
+  display: inline-block;
+  max-width: 100%;
+  margin: 12px 0 0;
+  padding: 10px 15px;
+  background: #ffffff;
+  color: var(--ink);
+  border-radius: 18px 18px 18px 5px;
+  overflow-wrap: anywhere;
+}
+.side.me .say {
+  border-radius: 18px 18px 5px 18px;
+}
+.sides-shake {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  margin: -68px 0 -76px;
+  pointer-events: none;
+}
+.sides .spacer {
+  flex: 1;
+  min-height: 20px;
+}
+.side.me .chip {
+  background: #ffffff;
+  color: var(--ink);
+  font-weight: 700;
+}
+.side.me .hint {
+  color: inherit;
+}
+.side.me .btn.ghost {
+  color: inherit;
+}
+/* Shook on it: the hands pump three times. */
+.shaking {
+  animation: shake-on-it 900ms ease-in-out 120ms;
+  transform-origin: 50% 100%;
+}
+@keyframes shake-on-it {
+  0%,
+  33%,
+  66%,
+  100% {
+    transform: translateY(0);
+  }
+  16%,
+  50%,
+  83% {
+    transform: translateY(14px) rotate(-1deg);
+  }
+}
+.history summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  cursor: pointer;
+}
+.history ol {
+  margin: 0;
+  padding: 0 0 0 20px;
+  line-height: 1.6;
 }
 
 /* ---------- Picking items off a receipt ---------- */
@@ -623,33 +1001,65 @@ a.btn.link-btn {
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 14px;
-  border: 1px solid var(--border);
+  min-height: 66px;
+  padding: 12px 18px;
+  border: none;
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--surface-2);
   color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    margin 260ms cubic-bezier(0.3, 1.3, 0.5, 1),
+    background-color 160ms;
 }
+.pick b {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.pick b + span {
+  font-size: 1.1rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+/* Yours slides over to your side of the table. */
 .pick[aria-pressed="true"] {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--me);
+  color: var(--on-me);
+  width: calc(100% - 24px + var(--gap));
+  margin-left: 24px;
+  margin-right: calc(-1 * var(--gap));
+  border-radius: var(--radius) 0 0 var(--radius);
 }
-.pick .tick {
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  border: 1.5px solid var(--muted);
-  font-size: 0.8rem;
+/* The running total at the bottom, on your side. */
+.tally-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: auto calc(-1 * var(--gap)) calc(-1 * (var(--safe-bottom) + 40px));
+  padding: 16px var(--gap) calc(var(--safe-bottom) + 18px);
+  background: var(--me);
+  color: var(--on-me);
 }
-.pick[aria-pressed="true"] .tick {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-contrast);
+.tally-bar .total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.tally-bar .total b {
+  font-size: 2.6rem;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+.tally-bar .hint {
+  color: inherit;
 }
 .line {
   display: flex;
@@ -667,7 +1077,7 @@ a.btn.link-btn {
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(13, 17, 48, 0.6);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -676,7 +1086,7 @@ a.btn.link-btn {
   background: var(--surface);
   width: 100%;
   max-width: 640px;
-  border-radius: 20px 20px 0 0;
+  border-radius: 28px 28px 0 0;
   padding: 20px var(--gap) calc(var(--safe-bottom) + 20px);
   max-height: 90dvh;
   overflow-y: auto;
@@ -690,14 +1100,16 @@ a.btn.link-btn {
   margin-bottom: 12px;
 }
 .modal h2 {
-  font-size: 1.15rem;
+  font-size: 1.45rem;
+  font-weight: 900;
+  letter-spacing: -0.02em;
 }
 @media (min-width: 640px) {
   .modal-backdrop {
     align-items: center;
   }
   .modal {
-    border-radius: 20px;
+    border-radius: 28px;
   }
 }
 

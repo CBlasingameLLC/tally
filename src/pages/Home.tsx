@@ -1,54 +1,68 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import shake from "../assets/shake.svg";
 import { Header } from "../components/Header";
+import { Hero, toneClass } from "../components/Hero";
+import { Icon, type IconName } from "../components/Icon";
 import { Modal } from "../components/Modal";
-import { addPerson, usePeople } from "../features/people/api";
+import { TugBar } from "../components/TugBar";
 import { usePersonNetCents, useOverallSummary } from "../features/balances";
+import { useOpenDeals } from "../features/deals/api";
+import { useDebtsForPerson } from "../features/debts/api";
+import { useFavorsForPerson } from "../features/favors/api";
+import { addPerson, usePeople } from "../features/people/api";
 import {
   completeReminder,
   useUpcomingReminders,
 } from "../features/reminders/api";
-import { useTripParticipantNets, useTrips } from "../features/trips/api";
-import { useOpenDeals } from "../features/deals/api";
-import { createSplit, useDraftSplits } from "../features/splits/api";
 import { useSettings } from "../features/settings";
+import { createSplit, useDraftSplits } from "../features/splits/api";
+import { useTripParticipantNets, useTrips } from "../features/trips/api";
 import { estimateInBase } from "../lib/currency";
 import { APP_NAME } from "../lib/brand";
 import { currentTerms } from "../lib/deal";
-import { formatMoney } from "../lib/format";
+import { formatMoney, formatMoneyBrief } from "../lib/format";
 import { findEncoded } from "../lib/messages";
 import { describeDue } from "../lib/reminders";
-import { ME_ID, type Person, type Trip } from "../db/models";
+import { ME_ID, type Debt, type Favor, type Person, type Trip } from "../db/models";
 
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? "")
-    .join("");
+/** What a person's tab is about, in a few words. */
+function tabDetail(debts: Debt[], favors: Favor[], even: boolean): string {
+  const about = debts
+    .filter((d) => d.status === "open" && d.description)
+    .map((d) => d.description!);
+  const owed = favors.filter((f) => f.doneAt === undefined).map((f) => f.what);
+  const parts = [...new Set([...about, ...owed])];
+  return parts.join(", ") || (even ? "Nothing between you" : "Your tab");
 }
 
 function PersonRow({ person }: { person: Person }) {
   const nets = usePersonNetCents(person.id);
-  const primary = nets?.[0];
-  const cents = primary?.netCents ?? 0;
-  const settled = cents === 0;
-  const extra = (nets?.length ?? 0) - 1;
+  const debts = useDebtsForPerson(person.id);
+  const favors = useFavorsForPerson(person.id);
+  if (!nets || !debts || !favors) return null;
+  const { netCents, currency } = nets[0];
+  const more = nets.length - 1;
+  const owed = favors.filter((f) => f.doneAt === undefined).length;
   return (
-    <Link className="row" to={`/person/${person.id}`}>
-      <span className="avatar">{initials(person.name)}</span>
-      <span className="grow">
-        <span className="title">{person.name}</span>
-        <br />
-        <span className="meta">
-          {settled ? "Settled up" : cents > 0 ? "owes you" : "you owe"}
-          {extra > 0 ? ` · +${extra} more currenc${extra === 1 ? "y" : "ies"}` : ""}
-        </span>
-      </span>
-      <span className={`amount ${settled ? "" : cents > 0 ? "pos" : "neg"}`}>
-        {settled ? "—" : formatMoney(Math.abs(cents), primary?.currency ?? "USD")}
-      </span>
-    </Link>
+    <TugBar
+      to={`/person/${person.id}`}
+      name={person.name}
+      detail={tabDetail(debts, favors, netCents === 0)}
+      netCents={netCents}
+      even={netCents === 0}
+      tag={
+        netCents !== 0
+          ? formatMoney(Math.abs(netCents), currency)
+          : owed > 0
+            ? `${owed} favor${owed === 1 ? "" : "s"}`
+            : "Even"
+      }
+      tagNote={
+        (netCents === 0 ? (owed > 0 ? "to go" : "all square") : netCents > 0 ? "owes you" : "you owe") +
+        (more > 0 ? ` +${more} more` : "")
+      }
+    />
   );
 }
 
@@ -57,6 +71,7 @@ export function Home() {
   const summaries = useOverallSummary();
   const settings = useSettings();
   const currency = settings?.defaultCurrency ?? "USD";
+  const navigate = useNavigate();
   const [sheet, setSheet] = useState<"menu" | "person" | "link" | null>(null);
 
   const primary = summaries?.[0];
@@ -67,101 +82,93 @@ export function Home() {
     const est = estimateInBase(s.netCents, s.currency, currency, settings?.fxCache);
     return est === null ? null : sum + est;
   }, net);
+  const bothWays = (primary?.owedToMeCents ?? 0) > 0 && (primary?.iOweCents ?? 0) > 0;
 
   return (
-    <div className="app">
+    <div className={toneClass("ground")}>
       <Header
         title={APP_NAME}
         right={
-          <Link className="btn ghost" to="/settings" aria-label="Settings">
-            ⚙
+          <Link className="btn icon" to="/settings" aria-label="Settings">
+            <Icon name="settings" />
           </Link>
         }
       />
-      <main className="app-main">
-        <section className="card summary-card">
-          <div className={`net ${net === 0 ? "" : net > 0 ? "pos" : "neg"}`}>
-            {formatMoney(Math.abs(net), currency)}
-          </div>
-          <div className="sub">
-            {net === 0
-              ? "You're all settled up"
+      <main className="app-main with-dock">
+        <Hero
+          net={net === 0 ? "All even" : formatMoney(Math.abs(net), currency)}
+          sub={
+            net === 0
+              ? "Nobody owes anybody. Beautiful."
               : net > 0
-                ? "owed to you, on balance"
-                : "you owe, on balance"}
+                ? "in your favor, all in all"
+                : "is what you owe, all in all"
+          }
+        >
+          <div className="hero-pills">
+            {bothWays && (
+              <>
+                <span>{formatMoney(primary!.owedToMeCents, currency)} coming</span>
+                <span>{formatMoney(primary!.iOweCents, currency)} going</span>
+              </>
+            )}
+            {extraSummaries.map((s) => (
+              <span key={s.currency}>
+                {formatMoney(Math.abs(s.netCents), s.currency)} {s.netCents > 0 ? "coming" : "going"}
+              </span>
+            ))}
+            {(people?.length ?? 0) > 0 && (
+              <Link className="hero-pills-link" to="/stats">
+                All-time stats
+              </Link>
+            )}
           </div>
-          <div className="summary-split">
-            <div>
-              <div className="label">Owed to you</div>
-              <div className="value pos">
-                {formatMoney(primary?.owedToMeCents ?? 0, currency)}
-              </div>
-            </div>
-            <div>
-              <div className="label">You owe</div>
-              <div className="value neg">
-                {formatMoney(primary?.iOweCents ?? 0, currency)}
-              </div>
-            </div>
-          </div>
-          {extraSummaries.length > 0 && (
-            <div className="summary-split">
-              {extraSummaries.map((s) => (
-                <div key={s.currency}>
-                  <div className="label">{s.currency}</div>
-                  <div className={`value ${s.netCents === 0 ? "" : s.netCents > 0 ? "pos" : "neg"}`}>
-                    {formatMoney(Math.abs(s.netCents), s.currency)}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
           {estimatedTotal !== null && extraSummaries.length > 0 && (
-            <p className="muted" style={{ fontSize: "0.8rem", marginTop: 8 }}>
-              ≈ {formatMoney(Math.abs(estimatedTotal), currency)} total, converting foreign
-              balances with your Currency Calculator rate
+            <p className="hint" style={{ marginTop: 10 }}>
+              About {formatMoney(Math.abs(estimatedTotal), currency)} in all, using your saved
+              exchange rate
             </p>
           )}
-          <Link className="btn ghost" to="/stats" style={{ marginTop: 10 }}>
-            View lifetime stats →
-          </Link>
-        </section>
+          <img className="hero-art" src={shake} alt="" />
+        </Hero>
 
-        <InProgressSection />
-
-        <RemindersSection />
-
-        <TripsSection />
-
-        <div className="section-title">People</div>
         {people && people.length > 0 ? (
           <div className="list">
+            <OpenDeals people={people} />
             {people.map((p) => (
               <PersonRow key={p.id} person={p} />
             ))}
           </div>
         ) : (
-          <div className="empty">
-            <div className="big">🤝</div>
-            <p>No one here yet.</p>
-            <p className="muted">
-              Split a receipt, make a deal, or add a friend with +.
-            </p>
-          </div>
+          <p className="hint" style={{ textAlign: "center", fontSize: "1rem" }}>
+            Split a bill or make somebody an offer. Their tab shows up here.
+          </p>
         )}
+
+        <DraftReceipts />
+
+        <RemindersSection />
+
+        <TripsSection />
       </main>
 
-      <button
-        className="fab"
-        aria-label="Add something"
-        onClick={() => setSheet("menu")}
-      >
-        +
-      </button>
+      <div className="dock">
+        <button className="btn icon" aria-label="Add something" onClick={() => setSheet("menu")}>
+          <Icon name="plus" size={24} />
+        </button>
+        <button
+          className="btn ink"
+          onClick={async () => navigate(`/split/${await createSplit(currency)}`)}
+        >
+          Split a bill
+        </button>
+        <Link className="btn primary link-btn" to="/deal/new">
+          New offer
+        </Link>
+      </div>
 
       {sheet === "menu" && (
         <AddMenu
-          currency={currency}
           onPerson={() => setSheet("person")}
           onLink={() => setSheet("link")}
           onClose={() => setSheet(null)}
@@ -174,21 +181,19 @@ export function Home() {
 }
 
 function AddMenu({
-  currency,
   onPerson,
   onLink,
   onClose,
 }: {
-  currency: string;
   onPerson: () => void;
   onLink: () => void;
   onClose: () => void;
 }) {
   const navigate = useNavigate();
-  const item = (emoji: string, title: string, meta: string, onClick: () => void) => (
+  const item = (icon: IconName, title: string, meta: string, onClick: () => void) => (
     <button type="button" className="row" onClick={onClick}>
-      <span aria-hidden="true" style={{ fontSize: "1.4rem" }}>
-        {emoji}
+      <span className="avatar">
+        <Icon name={icon} size={22} />
       </span>
       <span className="grow">
         <span className="title">{title}</span>
@@ -200,14 +205,11 @@ function AddMenu({
   return (
     <Modal title="What's up?" onClose={onClose}>
       <div className="list">
-        {item("🧾", "Split a receipt", "Everyone pays for what they had", async () =>
-          navigate(`/split/${await createSplit(currency)}`),
+        {item("addPerson", "Add a friend", "Then write down a debt, a favor, or the rent", onPerson)}
+        {item("link", "Open a link", "Paste something a friend sent you", onLink)}
+        {item("group", "Start a group", "A trip or a house with lots of expenses", () =>
+          navigate("/groups"),
         )}
-        {item("🤝", "Make a deal", "Borrow or lend, and haggle over it", () =>
-          navigate("/deal/new"),
-        )}
-        {item("👋", "Add a person", "Start a tab with someone", onPerson)}
-        {item("🔗", "Open a link", "Paste something a friend sent you", onLink)}
       </div>
     </Modal>
   );
@@ -248,38 +250,52 @@ function OpenLinkModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Negotiations and half-finished receipts, so neither gets forgotten. */
-function InProgressSection() {
+/** Offers on the table, above everything else so nobody's left hanging. */
+function OpenDeals({ people }: { people: Person[] }) {
   const deals = useOpenDeals();
-  const drafts = useDraftSplits();
-  const people = usePeople();
-  if (!deals || !drafts || !people || deals.length + drafts.length === 0) return null;
-  const nameOf = (id: number) => people.find((p) => p.id === id)?.name ?? "Someone";
-
   return (
     <>
-      <div className="section-title">In progress</div>
+      {deals?.map((deal) => {
+        const terms = currentTerms(deal);
+        const name = people.find((p) => p.id === deal.personId)?.name ?? "Someone";
+        const amount = formatMoneyBrief(terms.amountCents, terms.currency);
+        return (
+          <TugBar
+            key={deal.id}
+            to={`/deal/${deal.id}`}
+            name={name}
+            detail={
+              (deal.status === "myMove"
+                ? deal.iLend
+                  ? `Wants ${amount}`
+                  : `Offers ${amount}`
+                : deal.iLend
+                  ? `You offered ${amount}`
+                  : `You asked for ${amount}`) +
+              (terms.description ? ` for ${terms.description}` : "")
+            }
+            netCents={0}
+            tag={deal.status === "myMove" ? "Your move" : "Waiting"}
+            tagNote="open offer"
+          />
+        );
+      })}
+    </>
+  );
+}
+
+function DraftReceipts() {
+  const drafts = useDraftSplits();
+  if (!drafts || drafts.length === 0) return null;
+  return (
+    <>
+      <div className="section-title">Unfinished receipts</div>
       <div className="list">
-        {deals.map((deal) => {
-          const terms = currentTerms(deal);
-          return (
-            <Link className="row" key={`d${deal.id}`} to={`/deal/${deal.id}`}>
-              <span className="avatar">🤝</span>
-              <span className="grow">
-                <span className="title">{nameOf(deal.personId)}</span>
-                <br />
-                <span className="meta">
-                  {deal.status === "myMove" ? "Your move" : "Waiting on them"}
-                  {terms.description ? ` · ${terms.description}` : ""}
-                </span>
-              </span>
-              <span className="amount">{formatMoney(terms.amountCents, terms.currency)}</span>
-            </Link>
-          );
-        })}
         {drafts.map((split) => (
-          <Link className="row" key={`s${split.id}`} to={`/split/${split.id}`}>
-            <span className="avatar">🧾</span>
+          <Link className="row" key={split.id} to={`/split/${split.id}`}>
+            <span className="avatar">
+              <Icon name="receipt" size={22} />
+            </span>
             <span className="grow">
               <span className="title">{split.title || "Untitled receipt"}</span>
               <br />
@@ -334,11 +350,11 @@ function RemindersSection() {
               </span>
             </Link>
             <button
-              className="btn ghost"
+              className="btn icon"
               aria-label="Mark reminder done"
               onClick={() => reminder.id && completeReminder(reminder.id)}
             >
-              ✓
+              <Icon name="check" />
             </button>
           </div>
         ))}
@@ -348,44 +364,21 @@ function RemindersSection() {
 }
 
 function TripsSection() {
-  const trips = useTrips();
-  if (trips === undefined) return null;
-  const active = trips.filter((t) => t.status === "active").slice(0, 3);
-
+  const active = useTrips()?.filter((t) => t.status === "active") ?? [];
+  if (active.length === 0) return null;
   return (
     <>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
-        <div className="section-title" style={{ margin: 0 }}>
-          Groups
-        </div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div className="section-title">Groups</div>
         <Link className="btn ghost" to="/groups">
-          {trips.length > 0 ? "View all" : "+ New"}
+          See all
         </Link>
       </div>
-      {active.length > 0 ? (
-        <div className="list">
-          {active.map((t) => (
-            <TripHomeRow key={t.id} trip={t} />
-          ))}
-        </div>
-      ) : (
-        <Link className="row" to="/groups">
-          <span className="avatar">🧳</span>
-          <span className="grow">
-            <span className="title">Split costs with a group</span>
-            <br />
-            <span className="meta">
-              e.g. "Mexico Trip" — track who owes whom
-            </span>
-          </span>
-        </Link>
-      )}
+      <div className="list">
+        {active.slice(0, 3).map((t) => (
+          <TripHomeRow key={t.id} trip={t} />
+        ))}
+      </div>
     </>
   );
 }
@@ -397,7 +390,9 @@ function TripHomeRow({ trip }: { trip: Trip }) {
 
   return (
     <Link className="row" to={`/group/${trip.id}`}>
-      <span className="avatar">🧳</span>
+      <span className="avatar">
+            <Icon name="group" size={22} />
+          </span>
       <span className="grow">
         <span className="title">{trip.name}</span>
         <br />
@@ -431,7 +426,7 @@ function AddPersonModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal title="Add a person" onClose={onClose}>
+    <Modal title="Add a friend" onClose={onClose}>
       <div className="field">
         <label htmlFor="name">Name</label>
         <input
@@ -453,7 +448,7 @@ function AddPersonModal({ onClose }: { onClose: () => void }) {
         />
       </div>
       <button className="btn primary block" onClick={save}>
-        Add person
+        Add friend
       </button>
     </Modal>
   );

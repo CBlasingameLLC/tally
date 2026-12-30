@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { Icon } from "./Icon";
 
 interface ModalProps {
   title: string;
@@ -7,7 +8,7 @@ interface ModalProps {
   children: ReactNode;
 }
 
-/** Bottom-sheet modal. Closes with its ✕, a backdrop click, or Escape. */
+/** Bottom-sheet modal. Closes with its ✕ button, a backdrop click, or Escape. */
 export function Modal({ title, onClose, children }: ModalProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -29,8 +30,8 @@ export function Modal({ title, onClose, children }: ModalProps) {
         <div className="modal-head">
           <h2>{title}</h2>
           {onClose && (
-            <button type="button" className="btn ghost" aria-label="Close" onClick={onClose}>
-              ✕
+            <button type="button" className="btn icon" aria-label="Close" onClick={onClose}>
+              <Icon name="close" />
             </button>
           )}
         </div>

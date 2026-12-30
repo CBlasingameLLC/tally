@@ -150,6 +150,16 @@ async function closeAsAgreed(deal: Deal, patch: Partial<Deal>): Promise<number> 
       createdAt: Date.now(),
     });
   }
+  // Whoever borrows is the one who sweetened it, so they owe the extra too.
+  if (terms.perk && (await db.favors.where("debtId").equals(debtId).count()) === 0) {
+    await db.favors.add({
+      personId: deal.personId,
+      direction: deal.iLend ? "owedToMe" : "iOwe",
+      what: terms.perk,
+      debtId,
+      createdAt: Date.now(),
+    });
+  }
   await db.deals.update(deal.id!, { ...patch, debtId, updatedAt: Date.now() });
   return debtId;
 }
@@ -165,7 +175,7 @@ async function remindAboutDueDate(debtId: number): Promise<void> {
 }
 
 export async function acceptDeal(id: number): Promise<void> {
-  const debtId = await db.transaction("rw", db.deals, db.debts, async () => {
+  const debtId = await db.transaction("rw", db.deals, db.debts, db.favors, async () => {
     const deal = await db.deals.get(id);
     if (deal?.status !== "myMove") return undefined;
     return closeAsAgreed(deal, { status: "agreed", closedBy: "me", closedAt: Date.now() });
@@ -207,6 +217,7 @@ export async function receiveDeal(
     "rw",
     db.deals,
     db.debts,
+    db.favors,
     async (): Promise<ReceivedDeal> => {
       const existing = await db.deals.where("uid").equals(message.dealUid).first();
       const outcome = receiveDealMessage(existing, message);

@@ -2,10 +2,12 @@ import Dexie, { type Table } from "dexie";
 import type {
   Deal,
   Debt,
+  Favor,
   Payment,
   Person,
   Receipt,
   Reminder,
+  Repeat,
   Settings,
   Split,
   Trip,
@@ -28,6 +30,8 @@ export class TallyDB extends Dexie {
   tripSettlements!: Table<TripSettlement, number>;
   deals!: Table<Deal, number>;
   splits!: Table<Split, number>;
+  favors!: Table<Favor, number>;
+  repeats!: Table<Repeat, number>;
 
   constructor() {
     super("tally");
@@ -96,6 +100,11 @@ export class TallyDB extends Dexie {
       receipts: "++id, debtId, paymentId, tripExpenseId, splitId",
       deals: "++id, &uid, personId, debtId, status",
       splits: "++id, &uid, status, createdAt",
+    });
+    // v5 adds favors and repeating tabs. Additive.
+    this.version(5).stores({
+      favors: "++id, personId, debtId",
+      repeats: "++id, personId, nextAt",
     });
   }
 }

@@ -22,6 +22,7 @@ import {
   useSettings,
 } from "./features/settings";
 import { dueReminders } from "./features/reminders/api";
+import { postDueRepeats } from "./features/repeats/api";
 import {
   requestPersistentStorage,
   showWebNotification,
@@ -35,6 +36,14 @@ export default function App() {
   useEffect(() => {
     ensureSettings();
     requestPersistentStorage();
+    // Rent and the like go on the tab the first time the app is seen on or
+    // after the day, whether it was opened fresh or was already running.
+    const catchUp = () => {
+      if (document.visibilityState === "visible") void postDueRepeats();
+    };
+    catchUp();
+    document.addEventListener("visibilitychange", catchUp);
+    return () => document.removeEventListener("visibilitychange", catchUp);
   }, []);
 
   useEffect(() => {

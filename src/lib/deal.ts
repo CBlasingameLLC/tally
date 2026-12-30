@@ -147,6 +147,16 @@ export function describeTerms(terms: DealTerms): string[] {
   ];
 }
 
+/** Everything about the terms besides the amount, for showing next to it. */
+export function describeExtras(terms: DealTerms): string[] {
+  const extras = [
+    ...(terms.interestType === "none" ? [] : [interestText(terms)]),
+    ...(terms.dueDate ? [`back by ${formatDate(terms.dueDate)}`] : []),
+    ...(terms.perk ? [`plus: ${terms.perk}`] : []),
+  ];
+  return extras.length > 0 ? extras : ["no strings attached"];
+}
+
 /** What changed between two offers, as "before → after" lines. */
 export function describeChanges(before: DealTerms, after: DealTerms): string[] {
   const changes: string[] = [];
