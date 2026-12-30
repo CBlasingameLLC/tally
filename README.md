@@ -1,4 +1,4 @@
-# Tally
+# Spitshake
 
 A private, on-device tracker for money you've lent to — or borrowed from —
 friends. Log personal loans, keep running balances, calculate interest and
@@ -13,7 +13,7 @@ Runs as a website (PWA) and as an **iPhone app with an iMessage extension**
 
 - **The app never moves money.** It's a ledger, not a payments app.
 - **All data stays on your device** (IndexedDB). No accounts, no backend, no
-  analytics. Data leaves the phone only when *you* send it: a backup you
+  analytics. The one-time purchase is between you and Apple. Data leaves the phone only when *you* send it: a backup you
   export, or a link you text to a friend. The link itself carries the
   details, so anyone who has it can read them.
 - **One narrow, opt-in network exception:** the Currency Calculator can fetch
@@ -64,6 +64,11 @@ again after changing anything in `src/`.
 
 The name, bundle ID, version and team live in `native/ios/App/Config.xcconfig`.
 Settle the bundle ID before the first upload: it can't change afterwards.
+[`docs/app-store.md`](docs/app-store.md) walks through App Store Connect, with
+every field written out.
+
+To try The Full Shake without paying, run from Xcode: `Unlock.storekit` stands in
+for the App Store. Debug > StoreKit > Manage Transactions refunds it.
 
 To try iMessage: run the app once, open a chat in Messages, tap **+**, and pick
 the app. The Simulator works for sending, but it's one person, so answering an
@@ -74,7 +79,17 @@ offer takes a second phone.
 A web build links to its own address. The iPhone build and the iMessage bubbles
 point at a hosted copy of the website, so friends without the app can open them;
 its address is `VITE_SHARE_URL` in `.env.native` and `.env.imessage`. Without
-one, messages carry a code to paste into the app instead.
+one, messages carry a code to paste into the app instead. Opened on an iPhone
+that has the app, the page offers to hand the link over (`spitshake://`).
+
+## Free, and The Full Shake
+
+Everything that touches a tab is free: people, debts, payments, deals, receipts,
+groups, favors, repeats, reminders, iMessage, 22 stickers and lifetime totals.
+
+**The Full Shake** is a one-time purchase that adds four more color sets with
+matching app icons, eight more stickers, a chart of your balance over time, and a
+hall of fame. Whatever gets added to it later is included.
 
 ## Roadmap
 
@@ -135,8 +150,11 @@ one, messages carry a code to paste into the app instead.
   offers, counters, handshakes, payments and receipt picks inside a chat; 14
   stickers; the document camera with on-device text recognition; reminders that
   arrive with the app closed; a safety copy of your tabs.
-- **Next:** the one-time unlock, App Store listing, links that open the app
-  directly, Android.
+- **Phase 12 — Spitshake** ✅ the new name; buttons that press, sheets that
+  drag, rows that swipe; recorded sounds and haptics; 16 sarcastic stickers; The
+  Full Shake; links that open the app.
+- **Next:** App Store listing, links that open the app without asking first,
+  Android.
 
 Also queued from real-device testing feedback: visible settlement-offset
 notes on regular debts.
@@ -144,11 +162,12 @@ notes on regular debts.
 See the project structure under `src/`: `db/` (models + Dexie), `lib/`
 (`finance`, `format`, `export`, `platform`, `ocr`, `reminders`, `tripSplit`,
 `stats`, `currency`, `debtMath`, `messages`, `deal`, `split`, `payLinks`,
-`nudge`, `chat`, `tug`), `features/` (people, debts, payments, receipts,
+`nudge`, `chat`, `tug`, `feel`, `palettes`, `pan`), `features/` (people, debts, payments, receipts,
 reminders, trips, deals, splits, favors, repeats, identity, stats, balances,
-settings, chat, native), `imessage/` (the screens inside Messages), `pages/`
+settings, chat, native, unlock), `imessage/` (the screens inside Messages), `pages/`
 (including the Currency Calculator and the standalone Stats page), and
-`components/` (including `Hero`, `TugBar`, `BalanceChart`, `StatGrid`).
+`components/` (including `Hero`, `TugBar`, `Modal`, `SwipeRow`, `Segmented`,
+`Pages`, `BalanceChart`, `StatGrid`).
 
 ## Credits
 
@@ -156,3 +175,6 @@ settings, chat, native), `imessage/` (the screens inside Messages), `pages/`
   (CC BY 4.0): recolored, outlined and combined.
 - Interface icons from [Phosphor](https://phosphoricons.com) (MIT).
 - [Rubik](https://github.com/googlefonts/rubik) typeface (SIL Open Font License).
+- Sounds trimmed from public domain (CC0) recordings on
+  [Freesound](https://freesound.org), listed in
+  [`public/sounds/CREDITS.md`](public/sounds/CREDITS.md).
