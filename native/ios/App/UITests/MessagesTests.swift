@@ -90,6 +90,9 @@ final class MessagesTests: XCTestCase {
             ok.tap()
             wait = 2
         }
+        // Messages sometimes opens on a blank new message, over the list.
+        let blank = messages.navigationBars["CKComposeChat"].buttons["Cancel"]
+        if blank.exists { press(blank) }
     }
 
     private func look(_ name: String) {

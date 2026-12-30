@@ -48,12 +48,26 @@ jobs:
         working-directory: native
       - run: npm run sync
         working-directory: native
-      # Opens the app, then the extension inside the real Messages app. Messages'
-      # first launch can take longer than a test will wait, so do it now.
+      - run: |
+          xcodebuild build-for-testing -project native/ios/App/App.xcodeproj -scheme App \
+            -destination "id=$phone" -derivedDataPath build
+      # A first launch here can take longer than a test will wait, so do both apps'
+      # now. The samples say what ours was busy with, in case it's ever our fault.
       - run: |
           xcrun simctl launch "$phone" com.apple.MobileSMS
-          xcodebuild test -project native/ios/App/App.xcodeproj -scheme App -destination "id=$phone" \
-            -derivedDataPath build -resultBundlePath result.xcresult
+          app=build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl install "$phone" "$app"
+          pid=$(xcrun simctl launch "$phone" "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" | awk '{print $2}')
+          mkdir samples
+          for n in 1 2 3 4 5 6; do
+            sudo sample "$pid" 2 -file "samples/$n.txt" || true
+            xcrun simctl io "$phone" screenshot "samples/$n.png" || true
+            sleep 5
+          done
+      # Opens the app, then the extension inside the real Messages app.
+      - run: |
+          xcodebuild test-without-building -project native/ios/App/App.xcodeproj -scheme App \
+            -destination "id=$phone" -derivedDataPath build -resultBundlePath result.xcresult
       - if: always()
         run: xcrun xcresulttool export attachments --path result.xcresult --output-path screenshots
       - if: always()
@@ -61,4 +75,10 @@ jobs:
         with:
           name: screenshots
           path: screenshots
+          if-no-files-found: ignore
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: launch
+          path: samples
           if-no-files-found: ignore
