@@ -3,11 +3,13 @@
 // carries none of it. The other side is native/ios/App/App/PhonePlugin.swift.
 
 import { liveQuery } from "dexie";
+import { db } from "../db/db";
+import { APP_NAME } from "../lib/brand";
 import type { ChatEvent } from "../lib/chat";
+import { buildBackup, restoreBackup } from "../lib/export";
 import { setOcrProvider, type OcrTextBox } from "../lib/ocr";
 import { setNativeExtras } from "../lib/platform";
 import { setReminderScheduler } from "../lib/reminders";
-import { APP_NAME } from "../lib/brand";
 import { buildSnapshot, playChatEvents } from "./chat";
 import { syncAllNativeReminders } from "./reminders/api";
 
@@ -24,6 +26,9 @@ interface PhoneCalls {
   /** Oldest first. */
   readEvents(): Promise<{ events: { file: string; json: string }[] }>;
   clearEvents(o: { files: string[] }): Promise<void>;
+  /** The safety copy, kept where only this app can see it. */
+  saveCopy(o: { json: string }): Promise<void>;
+  readCopy(): Promise<{ json?: string }>;
 }
 
 interface CapacitorBridge {
@@ -50,6 +55,32 @@ function toBase64(blob: Blob): Promise<string> {
 
 function toBlob(base64: string, type: string): Blob {
   return new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type });
+}
+
+/**
+ * iOS can clear a web view's storage when a phone runs out of room, and that's
+ * where the whole ledger lives. A copy kept outside it survives that.
+ */
+async function bringBackLostLedger(): Promise<void> {
+  const { json } = await phone.readCopy();
+  if (!json || (await db.people.count()) > 0) return;
+  const bring = confirm(
+    `${APP_NAME} is empty, but this phone has a copy of your tabs from before (everything but receipt photos). Bring it back?`,
+  );
+  if (bring) await restoreBackup(json);
+}
+
+function keepCopy(): void {
+  let timer: ReturnType<typeof setTimeout>;
+  liveQuery(() => buildBackup({ photos: false })).subscribe({
+    next: (backup) => {
+      clearTimeout(timer);
+      // Nobody in it means nothing worth keeping over an older copy.
+      if (backup.people.length === 0) return;
+      timer = setTimeout(() => void phone.saveCopy({ json: JSON.stringify(backup) }), 1000);
+    },
+    error: (err) => console.error(err),
+  });
 }
 
 let lastLight: boolean | undefined;
@@ -107,7 +138,13 @@ export function startNative(): void {
     },
   });
 
-  void syncAllNativeReminders();
+  // In this order: a lost ledger has to be back before anything is added to it.
+  catchingUp = bringBackLostLedger()
+    .catch((err) => console.error(err))
+    .then(() => {
+      keepCopy();
+      void syncAllNativeReminders();
+    });
   queueCatchUp();
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") queueCatchUp();

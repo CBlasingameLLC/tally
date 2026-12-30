@@ -42,3 +42,19 @@ jobs:
           xcodebuild -project native/ios/App/App.xcodeproj -scheme App
           -destination 'generic/platform=iOS Simulator'
           -derivedDataPath build -quiet build
+      # Prove it opens, and leave a picture of what it looks like.
+      - run: |
+          phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl install "$phone" build/Build/Products/Debug-iphonesimulator/App.app
+          app=$(defaults read "$PWD/build/Build/Products/Debug-iphonesimulator/App.app/Info" CFBundleIdentifier)
+          xcrun simctl launch "$phone" "$app"
+          sleep 15
+          xcrun simctl io "$phone" screenshot app.png
+          xcrun simctl spawn "$phone" launchctl list | grep -F "$app"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: "*.png"
+          if-no-files-found: ignore

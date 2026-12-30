@@ -26,7 +26,7 @@
 		DD0D748CAD4C8DF58F891BCE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B7CD08761014613DFFF3E945 /* Assets.xcassets */; };
 		DFD91E4B95C571C3313E7954 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = BE709BE6C8D650C499AC86FD /* PrivacyInfo.xcprivacy */; };
 		E0C991CA092729C2AEE9672D /* ChatBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF80A8C3471600EC45CA2752 /* ChatBox.swift */; };
-		E4C25520FF8822A0D9F2F2A8 /* Messages.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C3E28595ADB7D6CCE8A7AAB5 /* Messages.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E4C25520FF8822A0D9F2F2A8 /* MessagesExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C3E28595ADB7D6CCE8A7AAB5 /* MessagesExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F822FD5A4696E9E061BCA31E /* StickerPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30E261F6D1A2BB4ED67EFCBA /* StickerPad.swift */; };
 /* End PBXBuildFile section */
 
@@ -36,7 +36,7 @@
 			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 9B903B56A82FD2D3AA33F4AD;
-			remoteInfo = Messages;
+			remoteInfo = MessagesExtension;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -47,7 +47,7 @@
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				E4C25520FF8822A0D9F2F2A8 /* Messages.appex in Embed Foundation Extensions */,
+				E4C25520FF8822A0D9F2F2A8 /* MessagesExtension.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -74,7 +74,7 @@
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		B7CD08761014613DFFF3E945 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BE709BE6C8D650C499AC86FD /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		C3E28595ADB7D6CCE8A7AAB5 /* Messages.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Messages.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C3E28595ADB7D6CCE8A7AAB5 /* MessagesExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MessagesExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		E60BF54CAAB992E60C6EF2B4 /* Shared.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Shared.entitlements; sourceTree = "<group>"; };
 		EF80A8C3471600EC45CA2752 /* ChatBox.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChatBox.swift; sourceTree = "<group>"; };
 		FC6EF5CBC7A9A4DAFB5785CA /* MessagesViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MessagesViewController.swift; sourceTree = "<group>"; };
@@ -128,7 +128,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
-				C3E28595ADB7D6CCE8A7AAB5 /* Messages.appex */,
+				C3E28595ADB7D6CCE8A7AAB5 /* MessagesExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -187,9 +187,9 @@
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
 		};
-		9B903B56A82FD2D3AA33F4AD /* Messages */ = {
+		9B903B56A82FD2D3AA33F4AD /* MessagesExtension */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 060ADD1F6F5701EDDC580EE8 /* Build configuration list for PBXNativeTarget "Messages" */;
+			buildConfigurationList = 060ADD1F6F5701EDDC580EE8 /* Build configuration list for PBXNativeTarget "MessagesExtension" */;
 			buildPhases = (
 				DE9E060CE9BF82CEEB081C42 /* Sources */,
 				51423BAEF3257BDA9AA4B295 /* Frameworks */,
@@ -199,9 +199,9 @@
 			);
 			dependencies = (
 			);
-			name = Messages;
-			productName = Messages;
-			productReference = C3E28595ADB7D6CCE8A7AAB5 /* Messages.appex */;
+			name = MessagesExtension;
+			productName = MessagesExtension;
+			productReference = C3E28595ADB7D6CCE8A7AAB5 /* MessagesExtension.appex */;
 			productType = "com.apple.product-type.app-extension.messages";
 		};
 /* End PBXNativeTarget section */
@@ -237,7 +237,7 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
-				9B903B56A82FD2D3AA33F4AD /* Messages */,
+				9B903B56A82FD2D3AA33F4AD /* MessagesExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -298,8 +298,8 @@
 /* Begin PBXTargetDependency section */
 		CD0B0F119E022E05784C6F39 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			name = Messages;
-			target = 9B903B56A82FD2D3AA33F4AD /* Messages */;
+			name = MessagesExtension;
+			target = 9B903B56A82FD2D3AA33F4AD /* MessagesExtension */;
 			targetProxy = E7AC71C02BA83A2CC64CA45E /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -514,7 +514,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		060ADD1F6F5701EDDC580EE8 /* Build configuration list for PBXNativeTarget "Messages" */ = {
+		060ADD1F6F5701EDDC580EE8 /* Build configuration list for PBXNativeTarget "MessagesExtension" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				0D50EAED6132873A5752180C /* Release */,

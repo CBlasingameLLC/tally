@@ -65,7 +65,8 @@ function decodeReceipt({ imageType, imageBase64, ...rest }: BackupReceipt): Rece
   return { ...rest, imageBlob: new Blob([bytes], { type: imageType }) };
 }
 
-export async function buildBackup(): Promise<TallyBackup> {
+/** Without photos it's small enough to save after every change. */
+export async function buildBackup({ photos = true } = {}): Promise<TallyBackup> {
   const [people, debts, payments, reminders, settings, trips, tripExpenses, tripSettlements, receipts, deals, splits, favors, repeats] =
     await Promise.all([
       db.people.toArray(),
@@ -76,7 +77,7 @@ export async function buildBackup(): Promise<TallyBackup> {
       db.trips.toArray(),
       db.tripExpenses.toArray(),
       db.tripSettlements.toArray(),
-      db.receipts.toArray(),
+      photos ? db.receipts.toArray() : [],
       db.deals.toArray(),
       db.splits.toArray(),
       db.favors.toArray(),

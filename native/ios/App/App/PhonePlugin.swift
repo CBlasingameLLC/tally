@@ -22,6 +22,8 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(#selector(writeSnapshot(_:))),
         CAPPluginMethod(#selector(readEvents(_:))),
         CAPPluginMethod(#selector(clearEvents(_:))),
+        CAPPluginMethod(#selector(saveCopy(_:))),
+        CAPPluginMethod(#selector(readCopy(_:))),
     ]
 
     /// The scan waiting on the document camera.
@@ -204,6 +206,30 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func clearEvents(_ call: CAPPluginCall) {
         ChatBox.remove(files: call.getArray("files", String.self) ?? [])
         call.resolve()
+    }
+
+    // MARK: Safety copy
+
+    private static let copy = URL.applicationSupportDirectory.appendingPathComponent("safety-copy.json")
+
+    @objc func saveCopy(_ call: CAPPluginCall) {
+        do {
+            try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+            try Data((call.getString("json") ?? "").utf8).write(
+                to: Self.copy, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+            )
+            call.resolve()
+        } catch {
+            call.reject(error.localizedDescription)
+        }
+    }
+
+    @objc func readCopy(_ call: CAPPluginCall) {
+        if let json = try? String(contentsOf: Self.copy, encoding: .utf8) {
+            call.resolve(["json": json])
+        } else {
+            call.resolve()
+        }
     }
 }
 
