@@ -26,11 +26,6 @@ final class MessagesTests: XCTestCase {
         if !entry.exists { messages.swipeUp() }
         press(entry)
 
-        press(messages.buttons["Petty"])
-        sleep(2)
-        look("2-stickers")
-        press(messages.buttons["Deals"])
-
         let page = messages.webViews
         type("Sam", into: page.textFields["Someone new"])
         press(page.buttons["Save"])
@@ -50,6 +45,9 @@ final class MessagesTests: XCTestCase {
         expect("Sent.", in: page.firstMatch)
         sleep(3)
         look("6-sent")
+        press(messages.buttons["Petty"])
+        sleep(2)
+        look("6-stickers")
 
         app.launch()
         let offer = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Sam'")).firstMatch
