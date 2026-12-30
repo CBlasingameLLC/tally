@@ -1,0 +1,66 @@
+# Temporary: finds out why the app sometimes stops drawing in the Simulator.
+name: Stall
+on:
+  push:
+    branches: [claude/zealous-cori-ag3vp5]
+    paths: [.github/workflows/stall.yml]
+jobs:
+  iphone:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            native/package-lock.json
+      - run: |
+          phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))] | (. + map(select(.name | endswith("Pro Max"))))[-1].udid')
+          xcrun simctl boot "$phone"
+          echo "phone=$phone" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npm ci
+        working-directory: native
+      - run: npm run sync
+        working-directory: native
+      - run: |
+          xcodebuild build -project native/ios/App/App.xcodeproj -scheme App \
+            -destination "id=$phone" -derivedDataPath build | tail -3
+      - run: |
+          set +e
+          mkdir -p out
+          app=build/Build/Products/Debug-iphonesimulator/App.app
+          id=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+          xcrun simctl install "$phone" "$app"
+          xcrun simctl io "$phone" recordVideo out/launch.mp4 & video=$!
+          sleep 2; xcrun simctl launch "$phone" "$id"; sleep 25; kill -INT $video; wait $video
+          for n in $(seq 1 14); do
+            pid=$(xcrun simctl launch --terminate-running-process "$phone" "$id" | awk '{print $2}')
+            sleep 20
+            xcrun simctl io "$phone" screenshot "out/$n.png" 2>/dev/null
+            size=$(stat -f %z "out/$n.png")
+            echo "launch $n pid $pid: picture is $size bytes, load $(sysctl -n vm.loadavg)"
+            # A screen of one flat color packs down to very little.
+            if [ "$size" -lt 250000 ] || [ "$n" -eq 1 ]; then
+              for p in "$pid" $(pgrep -f com.apple.WebKit.GPU) $(pgrep -f com.apple.WebKit.WebContent) $(pgrep -x mediaserverd); do
+                sudo sample "$p" 2 -file "out/$n-$p.txt" >/dev/null 2>&1
+              done
+              sleep 25
+              xcrun simctl io "$phone" screenshot "out/$n-later.png" 2>/dev/null
+              echo "  45 s later: $(stat -f %z "out/$n-later.png") bytes"
+            fi
+          done
+          xcrun simctl spawn "$phone" log show --last 12m --predicate 'process == "App" OR process CONTAINS "WebKit"' --style compact > out/log.txt 2>/dev/null
+          gzip out/log.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stall-${{ matrix.machine }}
+          path: out
