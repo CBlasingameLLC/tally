@@ -107,8 +107,8 @@ export interface NativeExtras {
   scanReceipt(): Promise<Blob | undefined>;
   /** The App Store, for the one thing on sale. */
   shop: {
-    /** Ask again what's owned and what it costs. */
-    refresh(): Promise<void>;
+    /** Ask again what's owned and what it costs. False if the store didn't answer. */
+    refresh(): Promise<boolean>;
     /** "pending" is waiting on a parent or the bank; it can still go through. */
     buy(): Promise<"bought" | "pending" | "cancelled">;
     /** Resolves to whether there was a purchase to bring back. */

@@ -36,8 +36,10 @@ jobs:
       # A Simulator is slow for its first few minutes, so get those over with
       # while everything else builds.
       - run: |
-          # A Pro Max if there is one: its screenshots are the size the App Store wants.
-          phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))] | (map(select(.name | endswith("Pro Max"))) + .)[0].udid')
+          # A Pro Max if there is one: its screenshots are the size the App Store
+          # wants. The last one, because the pretend App Store is broken on the
+          # iOS 26.4 Simulator that comes first.
+          phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))] | (. + map(select(.name | endswith("Pro Max"))))[-1].udid')
           xcrun simctl boot "$phone"
           xcrun simctl status_bar "$phone" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4
           echo "phone=$phone" >> "$GITHUB_ENV"

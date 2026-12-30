@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Header } from "../components/Header";
 import { Hero, toneClass } from "../components/Hero";
 import { PalettePicker } from "../components/PalettePicker";
@@ -23,9 +23,19 @@ export function UnlockPage() {
   const [said, setSaid] = useState("");
   const shop = nativeExtras()?.shop;
 
-  useEffect(() => {
-    shop?.refresh().catch(() => setSaid("Couldn't reach the App Store. Check your connection."));
+  // No price means the App Store didn't answer, and there's nothing to press
+  // until it does.
+  const [unreachable, setUnreachable] = useState(false);
+  const askPrice = useCallback(async () => {
+    setUnreachable(false);
+    const answered = await shop?.refresh().catch(() => false);
+    setUnreachable(answered === false);
   }, [shop]);
+  useEffect(() => {
+    void askPrice();
+    window.addEventListener("online", askPrice);
+    return () => window.removeEventListener("online", askPrice);
+  }, [askPrice]);
 
   // Try a palette on for as long as this page is open.
   useEffect(() => {
@@ -124,11 +134,14 @@ export function UnlockPage() {
                 <button
                   className="btn primary big block"
                   data-feel="tap"
-                  disabled={busy || !price}
-                  onClick={buy}
+                  disabled={busy || (!price && !unreachable)}
+                  onClick={price ? buy : askPrice}
                 >
-                  {price ? `Get it for ${price}` : "Asking the App Store…"}
+                  {price ? `Get it for ${price}` : unreachable ? "Try again" : "Asking the App Store…"}
                 </button>
+                {!price && unreachable && (
+                  <p role="status">Couldn't reach the App Store. Check your connection.</p>
+                )}
                 <button className="btn ghost" disabled={busy} onClick={restore}>
                   Restore purchase
                 </button>

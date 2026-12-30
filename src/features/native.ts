@@ -155,7 +155,11 @@ export function startNative(): void {
       return image ? toBlob(image, "image/jpeg") : undefined;
     },
     shop: {
-      refresh: async () => setUnlock(await phone.unlockStatus()),
+      refresh: async () => {
+        const status = await phone.unlockStatus();
+        setUnlock(status);
+        return status.owned || status.price !== undefined;
+      },
       buy: async () => {
         const { result } = await phone.buyUnlock();
         if (result === "bought") setUnlock({ owned: true });
