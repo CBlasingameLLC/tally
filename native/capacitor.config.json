@@ -2,6 +2,7 @@
   "appId": "com.cblasingamellc.tally",
   "appName": "Tally",
   "webDir": "www",
+  "backgroundColor": "#d9f24b",
   "ios": {
     "scheme": "App"
   }
