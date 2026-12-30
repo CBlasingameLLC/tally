@@ -153,12 +153,13 @@ export async function drawBubble(words: Pick<BubbleWords, "over" | "big">): Prom
   const ctx = canvas.getContext("2d")!;
   ctx.fillStyle = "#d9f24b";
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  ctx.drawImage(hands, WIDTH - 412, HEIGHT - 296, 377, 290);
+  ctx.drawImage(hands, WIDTH - 364, HEIGHT - 262, 333, 256);
   ctx.fillStyle = "#141a3a";
   ctx.textBaseline = "alphabetic";
+  // Messages stamps the app's icon over the top left corner, so start below it.
   fitText(ctx, words.over, 700, 58, WIDTH - 120);
-  ctx.fillText(words.over, 60, 100);
-  fitText(ctx, words.big, 900, 210, WIDTH - 120);
-  ctx.fillText(words.big, 52, 290);
+  ctx.fillText(words.over, 60, 146);
+  fitText(ctx, words.big, 900, 200, WIDTH - 120);
+  ctx.fillText(words.big, 52, 322);
   return canvas.toDataURL("image/png").split(",")[1];
 }
