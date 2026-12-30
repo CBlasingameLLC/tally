@@ -18,8 +18,8 @@ jobs:
       - run: npm run test
       - run: npm run build
 
-  # Compiles the iPhone app and its iMessage extension for the Simulator. No
-  # signing, so no Apple account needed. Mac runners are free on a public repo.
+  # Runs the iPhone app and its iMessage extension in the Simulator, which needs
+  # no Apple account. Mac runners are free on a public repo.
   iphone:
     if: github.event.repository.private == false
     runs-on: macos-latest
@@ -38,23 +38,16 @@ jobs:
         working-directory: native
       - run: npm run sync
         working-directory: native
-      - run: >
-          xcodebuild -project native/ios/App/App.xcodeproj -scheme App
-          -destination 'generic/platform=iOS Simulator'
-          -derivedDataPath build -quiet build
-      # Prove it opens, and leave a picture of what it looks like.
+      # Opens the app, then the extension inside the real Messages app.
       - run: |
           phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')
-          xcrun simctl bootstatus "$phone" -b
-          xcrun simctl install "$phone" build/Build/Products/Debug-iphonesimulator/App.app
-          app=$(defaults read "$PWD/build/Build/Products/Debug-iphonesimulator/App.app/Info" CFBundleIdentifier)
-          xcrun simctl launch "$phone" "$app"
-          sleep 15
-          xcrun simctl io "$phone" screenshot app.png
-          xcrun simctl spawn "$phone" launchctl list | grep -F "$app"
+          xcodebuild test -project native/ios/App/App.xcodeproj -scheme App -destination "id=$phone" \
+            -derivedDataPath build -resultBundlePath result.xcresult
+      - if: always()
+        run: xcrun xcresulttool export attachments --path result.xcresult --output-path screenshots
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: screenshots
-          path: "*.png"
+          path: screenshots
           if-no-files-found: ignore

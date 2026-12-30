@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-**Tally** — a private, on-device tracker for money lent to / borrowed from friends. Built PWA-first and structured to wrap with Capacitor for the iOS App Store / Google Play later. Vite + React + TypeScript; all state lives in the browser's IndexedDB.
+**Tally** — a private, on-device tracker for money lent to / borrowed from friends. A PWA, and the same code wrapped with Capacitor as an iPhone app with an iMessage extension (`native/`). Vite + React + TypeScript; all state lives in the browser's IndexedDB.
 
 ## Commands
 
@@ -13,13 +13,14 @@ npm install
 npm run dev            # Vite dev server (http://localhost:5173)
 npm run build          # tsc --noEmit (type-check) THEN vite build — both must pass
 npm run preview        # serve the production build (used for browser smoke tests)
+npm run build:native   # the two builds the iPhone project needs (native/www, and the iMessage page)
 npm run test           # Vitest, run once
 npm run test:watch     # Vitest, watch mode
 npx vitest run tests/finance.test.ts        # a single test file
 npx vitest run -t "amortizes"               # tests matching a name
 ```
 
-There is no linter/formatter configured. CI (`.github/workflows/ci.yml`) runs `npm ci && npm run test && npm run build` on push/PR — keep both test and build green.
+There is no linter/formatter configured. CI (`.github/workflows/ci.yml`) runs `npm ci && npm run test && npm run build` on push/PR, plus a macOS job that compiles the iPhone app and iMessage extension and opens the app in a Simulator — keep all of it green.
 
 ## Non-negotiable invariants
 
@@ -29,13 +30,21 @@ There is no linter/formatter configured. CI (`.github/workflows/ci.yml`) runs `n
 
 ## Architecture
 
-**Data layer (`src/db/`)** — `models.ts` holds all domain types; `db.ts` defines the Dexie/IndexedDB class (tables: people, debts, payments, receipts, reminders, settings, trips, tripExpenses, tripSettlements, deals, splits) plus `getSettings`/`updateSettings` for the singleton settings row (id 1). Schema changes are additive `version(n)` bumps: v2 added trips, v3 backfilled `settledAt` and removed orphaned receipts, v4 added deals and splits.
+**Data layer (`src/db/`)** — `models.ts` holds all domain types; `db.ts` defines the Dexie/IndexedDB class (tables: people, debts, payments, receipts, reminders, settings, trips, tripExpenses, tripSettlements, deals, splits, favors, repeats) plus `getSettings`/`updateSettings` for the singleton settings row (id 1). Schema changes are additive `version(n)` bumps: v2 added trips, v3 backfilled `settledAt` and removed orphaned receipts, v4 added deals and splits, v5 added favors and repeats. A new table also has to be added to `lib/export.ts`, in the build, the restore and the version number.
 
 **Feature layer (`src/features/`)** — thin api modules per entity (`people`, `debts`, `payments`, `receipts`, `reminders`, `trips`, `deals`, `splits`) exposing Dexie mutations plus reactive read hooks built on `dexie-react-hooks`' `useLiveQuery`. `balances.ts` is the money brain: balances are **computed, never stored**. The per-debt math is pure and lives in `src/lib/debtMath.ts` (see Interest and payments below); `signedBalanceCents` applies debt direction (+ = they owe me); `usePersonNetCents` / `useOverallSummary` roll these up live, additively folding in trip exposure (see Trips below).
 
 **Pure libs (`src/lib/`)** — `finance.ts` (simple/compound interest + amortization schedules; the most-tested code), `format.ts`, `export.ts` (JSON backup/restore — the only backup mechanism, since data is device-local), `ocr.ts`, `reminders.ts` (due-date/status/recurrence math + native-scheduler injection), `platform.ts`, `tripSplit.ts` (group-expense netting/settlement math, see below), `stats.ts` (lifetime totals + balance-history replay, see Forgive/Stats below).
 
 **UI (`src/pages/` + `src/components/`)** — `Home` (overall + reminders + groups + people, with lifetime stats one tap away), `PersonPage` (a person's debts + add/edit debt + group-balance breakdown, expandable to itemized activity + collapsed-by-default stats/chart), `DebtPage` (breakdown, payments, receipt, payment plan, forgive, edit), `TripsPage` (group list + create — routed at `/groups`), `TripDetailPage` (participants, expenses w/ edit, settle-up w/ partial amounts, settlement history, edit — routed at `/group/:id`), `StatsPage` (`/stats`, portfolio-wide lifetime stats), `CurrencyPage` (`/currency`, the standalone converter), `SettingsPage`. Add/edit forms are `Modal` (bottom-sheet) subcomponents inside each page. `BalanceChart` (SVG trend line) and `StatGrid` (lifetime-totals tiles) are shared components used on both PersonPage and the Stats page. Design tokens + light/dark theme are CSS variables in `src/styles/index.css`.
+
+### The look
+
+One idea carries the design: **blue is always me, orange is always them, lime is go**, and every screen is one flat field of color with a big number on it. `styles/index.css` holds the tokens; `.tone-me` / `.tone-them` / `.tone-ground` / `.tone-go` set the field, `components/Hero.tsx` puts the number on it, and `TugBar` (`lib/tug.ts`) shows who's pulling the balance. Pick a tone by whose money it is, never by good or bad. Anything both people see in the same form (iMessage bubbles, the app icon) has to be lime, since "me" and "them" swap between phones. The handshake lives in `src/assets/{shake,shake-dry,hands}.svg`, adapted from Twemoji (CC BY 4.0; the credit in Settings → About is a license condition).
+
+### Favors and repeats
+
+`features/favors` are IOUs that aren't money ("does the dishes for a week"). They never touch a balance. A perk in an agreed deal becomes one automatically. `features/repeats` are tabs that come back (rent, a shared subscription): `postDueRepeats` runs when the app opens or comes back into view and writes an ordinary `Debt` for each date that has passed, once each.
 
 ### Interest and payments
 
@@ -51,7 +60,7 @@ Two phones stay in step by **sending each other links**. There is no relay, and 
 - `components/ShareSheet.tsx` shows the exact words before they go; `pages/OpenPage.tsx` is where every link lands. **Opening a link must never change data by itself** — only a tap does.
 - Links get opened twice, out of order, and by the wrong person. Every `receive*` function has to be safe to repeat, and has to refuse what the sender isn't entitled to say: only the person who's **owed** can confirm a payment or forgive a debt. Check `direction` before calling into `features/payments/shared.ts`.
 - `Settings.myUid` identifies this install; `Person.remoteUid` remembers who sent a link (`features/identity.ts`). The matching debt on both phones shares one `Debt.uid`. No `uid` = only I know about it.
-- `lib/shareLink.ts`: on the web the link points at the page's own origin. A native build has no public address, so set `VITE_SHARE_URL` at build time; without it, messages carry a code to paste under + → Open a link.
+- `lib/shareLink.ts`: on the web the link points at the page's own origin. The iPhone builds have no public address, so `.env.native` and `.env.imessage` set `VITE_SHARE_URL`; without it, messages carry a code to paste under + → Open a link.
 
 **Deals** (`lib/deal.ts`, `features/deals`) are negotiations: rounds of terms, whose move it is, then agreed or declined. They touch **no balance** until both sides agree, then become an ordinary `Debt`. An existing debt can be put to the other person (`proposeDebt`) as long as it has no payments yet.
 
@@ -61,7 +70,7 @@ Two phones stay in step by **sending each other links**. There is no relay, and 
 
 **Paying** (`lib/payLinks.ts`) only opens Venmo, Cash App, Messages, or copies a Zelle contact. Venmo doesn't document its prefilled link, so treat the amount and note as best effort.
 
-The app's name lives in `lib/brand.ts`; don't hard-code it in UI text.
+The app's name lives in `lib/brand.ts` (the web page title and manifest read it from there); don't hard-code it in UI text. The iPhone project repeats it in `native/ios/App/Config.xcconfig` and `native/capacitor.config.json`, and `tests/native.test.ts` fails if they differ.
 
 ### Trips (group expense splitting)
 
@@ -110,12 +119,32 @@ Real-device feedback also flagged too much scrolling and an off-center app icon.
 
 Dexie runs the live-query function in a **read-only** transaction; any `put`/`add`/`update` inside it throws `ReadOnlyError`. This already caused a bug where the first-run screen silently never appeared — and again in Phase 9, when the new currency-grouping code in `balances.ts`/`stats.ts` called `getSettings()` (which self-seeds a default row via `db.settings.put` on first run) from inside a live query, throwing `ReadOnlyError` on `Home` for anyone who hadn't already loaded the app once. Fixed by adding `db.ts#peekSettings()` — a read-only variant that falls back to an in-memory default instead of writing one — and using it everywhere settings are read from inside a `useLiveQuery` callback. `getSettings()` (the writing, self-seeding version) stays reserved for non-live-query contexts, i.e. `ensureSettings()` in `App`'s startup effect. Caught by a real browser walkthrough (a blank `Home` + a `DexieError2`/`ReadOnlyError` in the console on a fresh profile), not by the unit tests, which don't touch Dexie at all — a reminder to always drive a change through the actual app, not just `npm run test`.
 
-### Capacitor-readiness (native features degrade gracefully on web)
+### The iPhone app
+
+`native/` is its own npm package holding the Capacitor tooling and the committed Xcode project. `npm --prefix native run sync` (Node 24) builds the web code and copies it in. Anything that names or numbers the app is in `Config.xcconfig`. Two pieces of Swift matter:
+
+- `App/PhonePlugin.swift` does what the web can't: text recognition, the document camera, reminders, the share sheet, the status bar, a safety copy of the ledger (iOS can clear a web view's storage), and the shared folder below. Its other half is `src/features/native.ts`, loaded only when `isNativePlatform()`. The method names have to match; `tests/native.test.ts` checks.
+- `Messages/MessagesViewController.swift` hosts the iMessage screens and hands bubbles to Messages. Its other half is `src/imessage/host.ts`.
+
+### iMessage
+
+The extension is a separate program: it **can't see the ledger**, and nothing it does can be trusted to have reached the app. So they share a folder (an App Group), and the web code on each side does the thinking (`lib/chat.ts`):
+
+- The app writes a **Snapshot** (who's who, agreed debts, receipts to send) whenever its data changes.
+- The extension writes **ChatEvents**: each message I sent, or acted on. The app plays them back with `features/chat.ts#playChatEvents` when it opens. Playback goes through the same `receive*` functions as links, so it's safe to repeat and refuses what a sender isn't entitled to say.
+- The extension never works out a balance. With events still waiting, it says to open the app rather than show an old number.
+- Messages gives chats anonymous ids, so I say once who each chat is with (`ChatMemory`).
+- `didStartSending` is only called while the extension is open, so a sent bubble can go unrecorded. Tapping my own bubble records it, and accepting their answer rebuilds the offer it answers.
+
+`src/imessage/` is built by `--mode imessage` into one self-contained HTML file, because an extension has no server and Swift loads it as a string (so no `localStorage`, no secure-context APIs). A bubble's link must stay under 5,000 characters.
+
+### Native features degrade gracefully on web
 
 The web build carries **no** `@capacitor/*` dependency. Native capabilities are feature-detected or injected so the same code runs everywhere:
 - `platform.ts` detects Capacitor via `window.Capacitor` rather than importing it.
-- `ocr.ts` — `recognizeReceipt` calls a provider registered with `setOcrProvider` (ML Kit / Vision, wired at the Capacitor phase). On web no provider is set, so it returns an empty extraction and the user types values in; the photo is still captured and stored. `parseReceiptText` (the merchant/amount/date parser) is pure and unit-tested regardless of engine.
-- `reminders.ts` — same shape for reminders. The in-app due list (Home + DebtPage) works everywhere with no permissions. A native OS scheduler is registered via `setReminderScheduler` (`@capacitor/local-notifications`, Capacitor phase); on web there's no scheduler, so `addReminder` just stores the row and the optional Web Notification (opt-in via Settings) fires only while the app is open. Date/status/recurrence math is pure and unit-tested.
+- `platform.ts#setNativeExtras` — the share sheet, saving a file, the document camera, a haptic, the status bar.
+- `ocr.ts` — `recognizeReceipt` calls a provider registered with `setOcrProvider` (Apple's Vision, on iPhone). On web no provider is set, so it returns an empty extraction and the user types values in; the photo is still captured and stored. `parseReceiptText` (the merchant/amount/date parser) is pure and unit-tested regardless of engine.
+- `reminders.ts` — same shape for reminders. The in-app due list (Home + DebtPage) works everywhere with no permissions. A native OS scheduler is registered via `setReminderScheduler`; on web there's no scheduler, so `addReminder` just stores the row and the optional Web Notification (opt-in via Settings) fires only while the app is open. Date/status/recurrence math is pure and unit-tested.
 
 When adding a native feature, follow this pattern: keep the web build dependency-free, gate the native path behind detection/injection, and provide a web fallback.
 
@@ -129,8 +158,10 @@ Unit tests cover the pure libs. `tests/db.test.ts` runs the feature modules agai
 
 For UI/flow changes, also drive the real app: `npm run preview`, then exercise it in headless Chromium at phone width (390px). For anything shared, use **two browser contexts** as two phones and pass the actual link between them. IndexedDB persists per-origin, so use a fresh browser context for a clean slate.
 
+The iPhone side can be driven in Chromium too: give the page a `window.Capacitor.nativePromise` that answers like `PhonePlugin.swift`, or a `window.webkit.messageHandlers.host` that answers like `MessagesViewController.swift`. That covers everything but the Swift, which only a Mac can run.
+
 ## Repo / workflow notes
 
 - Work on a branch; it's reviewed via a draft PR into `main`.
-- Roadmap (see README): Phase 0–4 (core ledger, interest/plans, receipts, reminders) + backup + polish + Phase 6 (Groups) + Phase 7 (itemized receipt splitting) + Phase 8 (forgive debt + profile stats/graphs) + Phase 9 (Groups refinement, multi-currency, layout density, icon) + Phase 10 (deals, shared payments, split links, nudges, pay links) are done. Still queued from real-device testing feedback: settlement-offset notes on regular debts. Phase 5 (Capacitor wrap) needs a Mac + Apple/Google dev accounts, so it can't be built in a cloud session — the `setOcrProvider` / `setReminderScheduler` injection points are where native plugins get wired in when that's possible.
+- Roadmap (see README): everything through Phase 11 is done, and Phase 5 (the iPhone app and iMessage) is built but hasn't run on a real phone. Next: the one-time unlock, the App Store listing, universal links, Android. Still queued from real-device testing feedback: settlement-offset notes on regular debts. The Xcode project can be edited from a cloud session but only compiled by the macOS CI job or on the user's Mac.
 - PWA manifest + service worker are configured in `vite.config.ts` (vite-plugin-pwa); icons live in `public/` (PNG 192/512 + maskable + apple-touch, generated from the SVGs).

@@ -6,8 +6,8 @@ payment plans, split receipts, and haggle over the terms. Friends can agree to a
 debt, confirm a payment, or pick their items from a receipt through links you
 text each other, with no server in between.
 
-Built as a **PWA first**, structured to wrap with **Capacitor** for the iOS App
-Store and Google Play later.
+Runs as a website (PWA) and as an **iPhone app with an iMessage extension**
+(`native/`, wrapped with Capacitor). Android comes later.
 
 ## Privacy posture (by design)
 
@@ -31,7 +31,8 @@ Store and Google Play later.
 - Dexie.js over IndexedDB (local storage)
 - vite-plugin-pwa (installable, offline)
 - Vitest (unit tests, plus two-phone tests over an in-memory database)
-- Capacitor (added in the store/"wrap" phase)
+- Capacitor 9 plus two small pieces of Swift (`native/`): a plugin for what the
+  web can't do, and the iMessage extension
 
 Money is stored everywhere as **integer cents**; interest rates are annual
 decimals (`0.05` = 5%/yr).
@@ -46,16 +47,34 @@ npm run build    # type-check + production build
 npm run preview  # serve the production build
 ```
 
-### Links to friends
+## The iPhone app
 
-A web build links to its own address. For a native build, set the address of a
-hosted copy so friends without the app can open links:
+Needs a Mac with Xcode 26 and Node 24.
 
 ```bash
-VITE_SHARE_URL=https://example.com npm run build
+npm install
+npm --prefix native install
+npm --prefix native run sync   # builds the web code and copies it in
+npm --prefix native run open   # opens Xcode
 ```
 
-Without it, messages carry a code to paste into the app instead.
+In Xcode, pick your team under Signing & Capabilities for **both** targets
+(`App` and `MessagesExtension`), choose your phone, and press Run. Run `sync`
+again after changing anything in `src/`.
+
+The name, bundle ID, version and team live in `native/ios/App/Config.xcconfig`.
+Settle the bundle ID before the first upload: it can't change afterwards.
+
+To try iMessage: run the app, open a chat in Messages, tap **+**, and pick the
+app. In the Simulator, Messages comes with two pretend contacts who can text
+each other.
+
+### Links to friends
+
+A web build links to its own address. The iPhone build and the iMessage bubbles
+point at a hosted copy of the website, so friends without the app can open them;
+its address is `VITE_SHARE_URL` in `.env.native` and `.env.imessage`. Without
+one, messages carry a code to paste into the app instead.
 
 ## Roadmap
 
@@ -109,8 +128,15 @@ Without it, messages carry a code to paste into the app instead.
   a receipt by letting friends tap what they had from a link, no app needed;
   nudges in three tones; one-tap Venmo, Cash App, Apple Cash and Zelle
   shortcuts. Also fixes interest on partly repaid loans.
-- **Phase 5 — Capacitor wrap** iOS + Android projects, native plugins, store
-  metadata.
+- **Phase 11 — New look, favors, repeats** ✅ the Spitshake design (you're blue,
+  they're orange, lime means go); favors as IOUs that aren't money; tabs that
+  repeat, like rent or a shared subscription.
+- **Phase 5 — iPhone app and iMessage** ✅ built, not yet tried on a real phone:
+  offers, counters, handshakes, payments and receipt picks inside a chat; 14
+  stickers; the document camera with on-device text recognition; reminders that
+  arrive with the app closed; a safety copy of your tabs.
+- **Next:** the one-time unlock, App Store listing, links that open the app
+  directly, Android.
 
 Also queued from real-device testing feedback: visible settlement-offset
 notes on regular debts.
@@ -118,7 +144,15 @@ notes on regular debts.
 See the project structure under `src/`: `db/` (models + Dexie), `lib/`
 (`finance`, `format`, `export`, `platform`, `ocr`, `reminders`, `tripSplit`,
 `stats`, `currency`, `debtMath`, `messages`, `deal`, `split`, `payLinks`,
-`nudge`), `features/` (people, debts, payments, receipts, reminders, trips,
-deals, splits, identity, stats, balances, settings), `pages/` (including the
-Currency Calculator and the standalone Stats page), and `components/`
-(including `BalanceChart`, `StatGrid`).
+`nudge`, `chat`, `tug`), `features/` (people, debts, payments, receipts,
+reminders, trips, deals, splits, favors, repeats, identity, stats, balances,
+settings, chat, native), `imessage/` (the screens inside Messages), `pages/`
+(including the Currency Calculator and the standalone Stats page), and
+`components/` (including `Hero`, `TugBar`, `BalanceChart`, `StatGrid`).
+
+## Credits
+
+- Handshake and sticker art adapted from [Twemoji](https://github.com/jdecked/twemoji)
+  (CC BY 4.0): recolored, outlined and combined.
+- Interface icons from [Phosphor](https://phosphoricons.com) (MIT).
+- [Rubik](https://github.com/googlefonts/rubik) typeface (SIL Open Font License).
