@@ -36,6 +36,10 @@ function outgoingText(deal: Deal, name: string): string {
   if (deal.status === "declined") return `Gonna pass on this one, ${name}:`;
   const what = terms.description ? ` for ${terms.description}` : "";
   if (deal.rounds.length > 1) return `Counteroffer, ${name}: ${summary}${what}. Deal?`;
+  if (terms.startDate !== undefined) {
+    const whose = deal.iLend ? "you owe me" : "I owe you";
+    return `${name}, can we shake on what ${whose}${what}? ${summary}. Deal?`;
+  }
   return deal.iLend
     ? `${name}, I can spot you${what}: ${summary}. Deal?`
     : `${name}, can you spot me${what}? ${summary}. Deal?`;
@@ -145,6 +149,10 @@ function Table({
 }) {
   const myMove = deal.status === "myMove";
   const terms = currentTerms(deal);
+  const myStake =
+    terms.startDate === undefined
+      ? deal.iLend ? "You'd lend" : "You want"
+      : deal.iLend ? "You lent" : "You owe";
   const theirs = deal.rounds.filter((r) => r.by === "them");
   const mine = deal.rounds.filter((r) => r.by === "me");
   const ideas = myMove ? counterIdeas(terms, deal.iLend) : [];
@@ -170,7 +178,7 @@ function Table({
         <Art name="shake-dry" className="sides-shake" />
         <section className={`side me ${myMove ? "dim" : ""}`}>
           <div className="side-head">
-            <h2>{mine.length === 0 ? "You" : deal.iLend ? "You'd lend" : "You want"}</h2>
+            <h2>{mine.length === 0 ? "You" : myStake}</h2>
           </div>
           {mine.length > 0 ? (
             <Offer round={mine[mine.length - 1]} before={mine[mine.length - 2]} />

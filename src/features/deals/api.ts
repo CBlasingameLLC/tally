@@ -139,7 +139,10 @@ async function closeAsAgreed(deal: Deal, patch: Partial<Deal>): Promise<number> 
   let debtId: number;
   if (existing) {
     debtId = existing.id!;
-    await db.debts.update(debtId, agreedTerms);
+    await db.debts.update(debtId, {
+      ...agreedTerms,
+      ...(terms.startDate !== undefined && { openedAt: terms.startDate }),
+    });
   } else {
     debtId = await db.debts.add({
       ...agreedTerms,

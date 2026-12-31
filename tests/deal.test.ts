@@ -3,6 +3,9 @@ import type { DealTerms } from "../src/db/models";
 import {
   counterIdeas,
   describeChanges,
+  describeExtras,
+  describeTerms,
+  offerHeading,
   outgoingDealMessage,
   receiveDealMessage,
   type DealOutcome,
@@ -118,5 +121,38 @@ describe("counterIdeas", () => {
     for (const idea of counterIdeas(withInterest, false)) {
       expect(describeChanges(withInterest, idea.terms)).toHaveLength(1);
     }
+  });
+});
+
+describe("an offer about a tab that's already running", () => {
+  const running: DealTerms = { ...base, startDate: new Date(2026, 7, 1).getTime() };
+  const withInterest: DealTerms = { ...running, interestType: "simple", interestRate: 0.1 };
+
+  it("says when it started, everywhere the terms are spelled out", () => {
+    expect(describeTerms(running)).toContain("on the tab since Aug 1, 2026");
+    expect(describeExtras(running)).toEqual(["on the tab since Aug 1, 2026"]);
+    expect(describeTerms(base).join()).not.toContain("since");
+    expect(describeExtras(base)).toEqual(["no strings attached"]);
+  });
+
+  it("never mentions interest without saying it's already been adding up", () => {
+    expect(describeTerms(withInterest)).toContain("10% interest since Aug 1, 2026");
+    expect(describeExtras(withInterest)).toEqual(["10% interest since Aug 1, 2026"]);
+    expect(describeChanges(running, withInterest)).toEqual([
+      "no interest → 10% interest since Aug 1, 2026",
+    ]);
+  });
+
+  it("shows a counter that moves the start date", () => {
+    const moved = { ...running, startDate: new Date(2026, 5, 1).getTime() };
+    expect(describeChanges(running, moved)).toEqual(["on the tab since Jun 1, 2026"]);
+  });
+
+  it("doesn't offer to lend money that's already been lent", () => {
+    const from = me;
+    expect(offerHeading({ from, round: 1, senderLends: true, terms: running })).toBe("Cayl says you owe");
+    expect(offerHeading({ from, round: 1, senderLends: false, terms: running })).toBe("Cayl says they owe you");
+    expect(offerHeading({ from, round: 1, senderLends: true, terms: base })).toBe("Cayl can spot you");
+    expect(offerHeading({ from, round: 2, senderLends: true, terms: running })).toBe("Cayl countered");
   });
 });
