@@ -153,10 +153,11 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
     // MARK: Sharing
 
     @objc func shareText(_ call: CAPPluginCall) {
+        var items: [Any] = [call.getString("text") ?? ""]
         // The link goes as a link of its own, so Messages shows its picture
         // instead of its address.
-        let link = call.getString("url").flatMap(URL.init(string:))
-        share([call.getString("text") ?? "", link].compactMap { $0 }) { completed in
+        if let link = call.getString("url").flatMap(URL.init(string:)) { items.append(link) }
+        share(items) { completed in
             call.resolve(["completed": completed])
         }
     }
