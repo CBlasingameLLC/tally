@@ -7,7 +7,7 @@ debt, confirm a payment, or pick their items from a receipt through links you
 text each other, with no server in between.
 
 Runs as a website (PWA) and as an **iPhone app with an iMessage extension**
-(`native/`, wrapped with Capacitor). Android comes later.
+(`native/`, wrapped with Capacitor).
 
 ## Privacy posture (by design)
 
@@ -31,8 +31,8 @@ Runs as a website (PWA) and as an **iPhone app with an iMessage extension**
 - Dexie.js over IndexedDB (local storage)
 - vite-plugin-pwa (installable, offline)
 - Vitest (unit tests, plus two-phone tests over an in-memory database)
-- Capacitor 9 plus two small pieces of Swift (`native/`): a plugin for what the
-  web can't do, and the iMessage extension
+- Capacitor 9 plus three small pieces of Swift (`native/`): a plugin for what the
+  web can't do, the iMessage extension, and the widgets
 
 Money is stored everywhere as **integer cents**; interest rates are annual
 decimals (`0.05` = 5%/yr).
@@ -58,9 +58,16 @@ npm --prefix native run sync   # builds the web code and copies it in
 npm --prefix native run open   # opens Xcode
 ```
 
-In Xcode, pick your team under Signing & Capabilities for **both** targets
-(`App` and `MessagesExtension`), choose your phone, and press Run. Run `sync`
-again after changing anything in `src/`.
+Put your team in `native/ios/App/Local.xcconfig` (git ignores it), with the Team ID
+from developer.apple.com > Membership. It signs the app, the iMessage extension and
+the widgets:
+
+```
+DEVELOPMENT_TEAM = ABCDE12345
+```
+
+Then choose your phone in Xcode and press Run. Run `sync` again after changing
+anything in `src/`.
 
 The name, bundle ID, version and team live in `native/ios/App/Config.xcconfig`.
 Settle the bundle ID before the first upload: it can't change afterwards.
@@ -85,7 +92,8 @@ that has the app, the page offers to hand the link over (`spitshake://`).
 ## Free, and The Full Shake
 
 Everything that touches a tab is free: people, debts, payments, deals, receipts,
-groups, favors, repeats, reminders, iMessage, 22 stickers and lifetime totals.
+groups, favors, repeats, reminders, widgets, iMessage, 22 stickers and lifetime
+totals.
 
 **The Full Shake** is a one-time purchase that adds four more color sets with
 matching app icons, eight more stickers, a chart of your balance over time, and a
@@ -153,8 +161,12 @@ hall of fame. Whatever gets added to it later is included.
 - **Phase 12 — Spitshake** ✅ the new name; buttons that press, sheets that
   drag, rows that swipe; recorded sounds and haptics; 16 sarcastic stickers; The
   Full Shake; links that open the app.
-- **Next:** App Store listing, links that open the app without asking first,
-  Android.
+- **Phase 13 — Safer offers and widgets** ✅ an answer from an unfamiliar phone
+  asks before it counts; Walk away asks first, and moves can be undone until
+  they're sent; bubbles from inside the app; shorter links with a picture; Home
+  Screen and Lock Screen widgets.
+- **Next:** App Store listing, sending straight to a friend's app with an alert
+  (iCloud), trips everyone in the group can add to.
 
 Also queued from real-device testing feedback: visible settlement-offset
 notes on regular debts.
@@ -162,9 +174,9 @@ notes on regular debts.
 See the project structure under `src/`: `db/` (models + Dexie), `lib/`
 (`finance`, `format`, `export`, `platform`, `ocr`, `reminders`, `tripSplit`,
 `stats`, `currency`, `debtMath`, `messages`, `deal`, `split`, `payLinks`,
-`nudge`, `chat`, `tug`, `feel`, `palettes`, `pan`), `features/` (people, debts, payments, receipts,
+`nudge`, `chat`, `tug`, `feel`, `palettes`, `pan`, `who`, `linkCards`, `board`), `features/` (people, debts, payments, receipts,
 reminders, trips, deals, splits, favors, repeats, identity, stats, balances,
-settings, chat, native, unlock), `imessage/` (the screens inside Messages), `pages/`
+settings, chat, native, unlock, untold, board), `imessage/` (the screens inside Messages), `pages/`
 (including the Currency Calculator and the standalone Stats page), and
 `components/` (including `Hero`, `TugBar`, `Modal`, `SwipeRow`, `Segmented`,
 `Pages`, `BalanceChart`, `StatGrid`).
