@@ -53,6 +53,7 @@
     {
       "title": "Priya",
       "detail": "Wants to borrow: concert tickets",
+      "brief": "Wants to borrow",
       "amount": "$60",
       "note": "Your move",
       "lean": "even",
@@ -62,6 +63,7 @@
     {
       "title": "Gabe",
       "detail": "You offered: ski pass",
+      "brief": "You offered",
       "amount": "$120",
       "note": "No answer yet",
       "lean": "even",
@@ -71,6 +73,7 @@
     {
       "title": "Jess",
       "detail": "You paid them: groceries",
+      "brief": "You paid them",
       "amount": "$40",
       "note": "Not confirmed yet",
       "lean": "even",

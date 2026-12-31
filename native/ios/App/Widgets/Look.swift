@@ -75,8 +75,9 @@ struct Painted<Content: View>: View {
 
 extension View {
     /// iOS 17 wants to know which part is the background, so it can take it away.
+    /// Outside a widget (the UI tests) it would never be drawn.
     @ViewBuilder func widgetBackground(_ color: Color) -> some View {
-        if #available(iOS 17, *) {
+        if #available(iOS 17, *), Bundle.main.bundleURL.pathExtension == "appex" {
             containerBackground(color, for: .widget)
         } else {
             background(color)

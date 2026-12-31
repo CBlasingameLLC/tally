@@ -104,7 +104,12 @@ struct TabRow: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title).font(.rubik(roomy ? 16 : 15)).foregroundStyle(paint.words)
-                Text(row.detail).font(.rubik(roomy ? 13 : 12, .medium)).foregroundStyle(paint.quiet)
+                ViewThatFits(in: .horizontal) {
+                    Text(row.detail)
+                    Text(row.brief ?? row.detail)
+                }
+                .font(.rubik(roomy ? 13 : 12, .medium))
+                .foregroundStyle(paint.quiet)
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 1) {

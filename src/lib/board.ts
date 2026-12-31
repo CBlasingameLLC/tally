@@ -54,6 +54,8 @@ type Lean = "me" | "them" | "even";
 export interface BoardRow {
   title: string;
   detail: string;
+  /** The detail where there's no room for all of it. */
+  brief?: string;
   amount: string;
   /** Under the amount: "owes you", "Your move". */
   note: string;
@@ -73,8 +75,10 @@ export interface FriendTab {
 
 export interface OpenItem {
   name: string;
-  /** "Wants to borrow, back by Jan 15" */
-  detail: string;
+  /** "Wants to borrow" */
+  doing: string;
+  /** "concert tickets" */
+  about?: string;
   amountCents: number;
   currency: string;
   note: string;
@@ -129,7 +133,8 @@ export function makeBoard({
     .map(
       (item): BoardRow => ({
         title: item.name,
-        detail: item.detail,
+        detail: item.about ? `${item.doing}: ${item.about}` : item.doing,
+        brief: item.doing,
         amount: formatMoneyBrief(item.amountCents, item.currency),
         note: item.note,
         lean: "even",

@@ -21,6 +21,8 @@ struct Board: Decodable {
         /// Only on `friends`.
         let id: Int?
         let title, detail, amount, note: String
+        /// The detail where there's no room for all of it.
+        let brief: String?
         let lean: Lean
         let mine: Bool?
         let path: String
@@ -57,7 +59,7 @@ struct Board: Decodable {
 enum Side: String {
     case tabs, waiting
 
-    /// Which one the flipping widget was left on.
+    /// Which one the big widget was left on.
     static var flipped: Side {
         ChatBox.read("flip").flatMap(Side.init) ?? .tabs
     }

@@ -28,6 +28,9 @@ final class WidgetTests: XCTestCase {
         try draw("shortcuts-small", small) { ShortcutsFace(board: board, wide: false) }
         try draw("shortcuts-medium", medium) { ShortcutsFace(board: board, wide: true) }
         try draw("empty", small) { EmptyFace() }
+        try draw("lock-waiting", CGSize(width: 172, height: 76)) { LockWaiting(board: board).padding(6) }
+        try draw("lock-circle", CGSize(width: 76, height: 76)) { LockCircle(board: board) }
+        try draw("lock-scan", CGSize(width: 76, height: 76)) { LockScan() }
     }
 
     @MainActor private func draw(_ name: String, _ size: CGSize, @ViewBuilder _ face: () -> some View) throws {
@@ -52,8 +55,10 @@ final class WidgetTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        let welcome = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Got it'")).firstMatch
-        if welcome.waitForExistence(timeout: 120) { welcome.tap() }
+        // The welcome only shows if no test before this one opened the app.
+        let ready = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Got it' OR label == 'Split a bill'")).firstMatch
+        XCTAssertTrue(ready.waitForExistence(timeout: 120))
+        if ready.label != "Split a bill" { ready.tap() }
         let name = app.label
         sleep(3)
 
@@ -70,8 +75,8 @@ final class WidgetTests: XCTestCase {
         press(search)
         search.typeText(name)
         look("home-2-gallery")
-        press(home.staticTexts.matching(NSPredicate(format: "label == %@", name)).firstMatch)
-        sleep(2)
+        press(home.cells.matching(NSPredicate(format: "label == %@", name)).firstMatch)
+        sleep(3)
         look("home-3-first")
         press(home.buttons.matching(NSPredicate(format: "label ENDSWITH 'Add Widget'")).firstMatch)
         press(home.buttons["Done"])
@@ -87,7 +92,12 @@ final class WidgetTests: XCTestCase {
             look("missing")
             XCTFail(home.debugDescription, line: line)
         }
-        element.tap()
+        // The gallery says its rows can't be tapped, though a finger can.
+        if element.isHittable {
+            element.tap()
+        } else {
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
     }
 
     private func look(_ name: String) {

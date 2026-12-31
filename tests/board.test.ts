@@ -20,7 +20,7 @@ const item = (name: string, amountCents: number, patch: Partial<OpenItem> = {}):
   name,
   amountCents,
   currency: "USD",
-  detail: "",
+  doing: "You offered",
   note: "No answer yet",
   mine: false,
   path: "deal/1",
@@ -38,13 +38,18 @@ const sample = {
     friend(5, "Theo", 2_400, "Taco night"),
   ],
   open: [
-    item("Gabe", 12_000, { detail: "You offered: ski pass", at: 1 }),
+    item("Gabe", 12_000, { about: "ski pass", at: 1 }),
     item("Priya", 6_000, {
-      detail: "Wants to borrow: concert tickets",
+      doing: "Wants to borrow",
+      about: "concert tickets",
       note: "Your move",
       mine: true,
     }),
-    item("Jess", 4_000, { detail: "You paid them: groceries", note: "Not confirmed yet" }),
+    item("Jess", 4_000, {
+      doing: "You paid them",
+      about: "groceries",
+      note: "Not confirmed yet",
+    }),
   ],
   lockAmounts: false,
 };

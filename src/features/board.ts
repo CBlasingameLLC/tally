@@ -8,25 +8,22 @@ import { formatDate } from "../lib/format";
 import { overallSummary, personNets } from "./balances";
 import { unlocked } from "./unlock";
 
-const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
-
 function openDeal(deal: Deal, name: string): OpenItem {
   const terms = currentTerms(deal);
   const mine = deal.status === "myMove";
   const doing = mine
     ? deal.rounds.length > 1
-      ? "countered"
+      ? "Countered"
       : deal.iLend
-        ? "wants to borrow"
-        : "can spot you"
+        ? "Wants to borrow"
+        : "Can spot you"
     : deal.iLend
-      ? "you offered"
-      : "you asked";
-  const what =
-    terms.description ?? (terms.dueDate ? `back by ${formatDate(terms.dueDate)}` : undefined);
+      ? "You offered"
+      : "You asked";
   return {
     name,
-    detail: capital(what ? `${doing}: ${what}` : doing),
+    doing,
+    about: terms.description ?? (terms.dueDate ? `back by ${formatDate(terms.dueDate)}` : undefined),
     amountCents: terms.amountCents,
     currency: terms.currency,
     note: mine ? "Your move" : deal.untold ? "Not sent yet" : "No answer yet",
@@ -64,7 +61,8 @@ export async function buildBoard(): Promise<Board> {
     if (!debt) continue;
     open.push({
       name: nameOf(debt.personId),
-      detail: `You paid them${debt.description ? `: ${debt.description}` : ""}`,
+      doing: "You paid them",
+      about: debt.description,
       amountCents: payment.amountCents,
       currency: debt.currency,
       note: payment.untold
@@ -73,7 +71,7 @@ export async function buildBoard(): Promise<Board> {
           ? "They don't see it"
           : "Not confirmed yet",
       mine: payment.untold === true || payment.status === "unseen",
-        path: `debt/${debt.id}`,
+      path: `debt/${debt.id}`,
       at: payment.createdAt,
     });
   }

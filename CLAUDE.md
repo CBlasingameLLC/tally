@@ -156,7 +156,8 @@ Dexie runs the live-query function in a **read-only** transaction; any `put`/`ad
 A widget can't run the web code, so the app leaves it a finished **board**: `lib/board.ts#makeBoard` works out every amount, sentence, color and tap target, `features/native.ts` writes it to the shared folder whenever something changes, and Swift only lays it out. **Never work out money in Swift.** All of them are free; they wear whichever palette is on.
 
 - `Widgets/Views.swift` has the faces, with nothing about timelines, so `UITests/WidgetTests.swift` can draw each one from `sample-board.json` (written by `tests/board.test.ts -u`; also what the widget gallery shows). `Widgets.swift` says which sizes each comes in.
-- Buttons need iOS 17, so the flipping widget and the one-friend one do too. The rest work on 16.
+- Buttons need iOS 17, so on 16 the large tab doesn't flip, and there's no one-friend widget.
+- Holding down the app's icon offers the sizes of the first widget in `TabWidgets`, so that one comes in all three.
 - Amounts are `privacySensitive` and left off the Lock Screen unless `Settings.lockAmounts` is on.
 - A tinted Home Screen keeps only opacity: `Paint.flat` drops the fills so words stay readable.
 - A new palette needs a `hands-<id>` image in `Widgets/Assets.xcassets` (a test checks). A new place to tap has to be allowed in `goTo`.

@@ -365,7 +365,7 @@ The Full Shake is free. On two real phones:
       should arrive with a picture
 - [ ] Walk away from an offer, close the sheet, then Undo it from the home screen
 - [ ] Add each widget, change something in the app, and see it follow. Flip the
-      large one. Tap a name in it
+      large one. Tap a name in it. Hold down the app's icon and try the sizes there
 - [ ] Add the Lock Screen ones. No amounts, until Settings > Widgets says so
 - [ ] Record a payment, confirm it on the other phone, see both tabs drop
 - [ ] Scan a real receipt

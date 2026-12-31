@@ -5,12 +5,10 @@ import WidgetKit
 @main
 struct TabWidgets: WidgetBundle {
     var body: some Widget {
-        if #available(iOS 17, *) {
-            FlipWidget()
-            FriendWidget()
-        }
+        // First, because holding down the app's icon offers this one's sizes.
         TabWidget()
         WaitingWidget()
+        if #available(iOS 17, *) { FriendWidget() }
         ScoreWidget()
         MoveWidget()
         ShortcutsWidget()
@@ -65,59 +63,59 @@ private struct OnPaper: ViewModifier {
     }
 }
 
-@available(iOS 17, *)
-struct FlipWidget: Widget {
+struct TabWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "flip", provider: BoardProvider()) { entry in
-            WithBoard(entry: entry) { board in
-                ListFace(board: board, side: .flipped, tall: true, flips: true).onPaper(board)
-            }
+        StaticConfiguration(kind: "tab", provider: BoardProvider()) { entry in
+            WithBoard(entry: entry) { TabFamilies(board: $0) }
         }
-        .configurationDisplayName("The whole tab")
-        .description("Who owes who, and what's still waiting. Tap to flip between them.")
-        .supportedFamilies([.systemLarge])
+        .configurationDisplayName("On the tab")
+        .description("Who owes who. The big one flips to what's still waiting.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }
 }
 
-struct TabWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "tab", provider: BoardProvider()) { entry in
-            WithBoard(entry: entry) { SideFace(board: $0, side: .tabs) }
+private struct TabFamilies: View {
+    let board: Board
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        if family == .systemSmall {
+            ScoreFace(board: board)
+        } else if family == .systemLarge, #available(iOS 17, *) {
+            ListFace(board: board, side: .flipped, tall: true, flips: true).onPaper(board)
+        } else {
+            ListFace(board: board, side: .tabs, tall: family == .systemLarge).onPaper(board)
         }
-        .configurationDisplayName("On the tab")
-        .description("Who owes who. Stack it with Waiting and swipe between the two.")
-        .supportedFamilies([.systemMedium, .systemLarge])
-        .contentMarginsDisabled()
     }
 }
 
 struct WaitingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "waiting", provider: BoardProvider()) { entry in
-            WithBoard(entry: entry) { SideFace(board: $0, side: .waiting) }
+            WithBoard(entry: entry) { WaitingFamilies(board: $0) }
         }
         .configurationDisplayName("Waiting")
-        .description("Offers nobody's answered and payments nobody's confirmed.")
+        .description("Offers nobody's answered and payments nobody's confirmed. Stack it on the tab and swipe.")
         .supportedFamilies([.systemMedium, .systemLarge, .accessoryRectangular])
         .contentMarginsDisabled()
     }
 }
 
-private struct SideFace: View {
+private struct WaitingFamilies: View {
     let board: Board
-    let side: Side
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
         if family == .accessoryRectangular {
             LockWaiting(board: board).widgetBackground(.clear)
         } else {
-            ListFace(board: board, side: side, tall: family == .systemLarge).onPaper(board)
+            ListFace(board: board, side: .waiting, tall: family == .systemLarge).onPaper(board)
         }
     }
 }
 
+/// Only for the Lock Screen: on the Home Screen it's the small tab.
 struct ScoreWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "score", provider: BoardProvider()) { entry in
@@ -125,7 +123,7 @@ struct ScoreWidget: Widget {
         }
         .configurationDisplayName("The score")
         .description("Your total, and who's ahead.")
-        .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryInline])
+        .supportedFamilies([.accessoryCircular, .accessoryInline])
         .contentMarginsDisabled()
     }
 }
@@ -135,10 +133,10 @@ private struct ScoreFamilies: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        switch family {
-        case .accessoryCircular: LockCircle(board: board).widgetBackground(.clear)
-        case .accessoryInline: Text(board.lock.line)
-        default: ScoreFace(board: board)
+        if family == .accessoryCircular {
+            LockCircle(board: board).widgetBackground(.clear)
+        } else {
+            Text(board.lock.line)
         }
     }
 }
