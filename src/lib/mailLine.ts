@@ -47,5 +47,7 @@ export function mailLine(message: ShareMessage): string {
       return "Said yes. You two are connected.";
     case "nudge":
       return message.text;
+    case "trip":
+      return `Added you to ${message.name}. Want in?`;
   }
 }

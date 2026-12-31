@@ -24,6 +24,7 @@ export function linkCard(message: ShareMessage): LinkCard {
     case "nudge":
       return "tab";
     case "friend":
+    case "trip":
       return "connect";
     case "split":
     case "picks":

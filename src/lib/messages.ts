@@ -11,9 +11,28 @@
 // every field and returns null for anything off.
 
 import type { DealTerms, PayHandles } from "../db/models";
-import { CURRENCIES } from "./currency";
 import { MAX_ANNUAL_RATE } from "./format";
 import { normalizeContact, normalizeHandle } from "./payLinks";
+import { readRoster, type RosterEntry } from "./room";
+import {
+  fail,
+  optional,
+  pack,
+  readAmount,
+  readArray,
+  readCurrency,
+  readDate,
+  readDescription,
+  readExtra,
+  readICloudLink,
+  readInt,
+  readNote,
+  readObject,
+  readOneOf,
+  readText,
+  readUid,
+  unpack,
+} from "./wire";
 
 export interface Sender {
   uid: string;
@@ -108,6 +127,20 @@ export interface NudgeMessage {
   pay?: PayHandles;
 }
 
+/** "You're in": the key to a shared trip, from the friend who started it. */
+export interface TripMessage {
+  kind: "trip";
+  from: Sender;
+  tripUid: string;
+  name: string;
+  currency: string;
+  /** Which of `members` the reader is. */
+  mid: string;
+  members: RosterEntry[];
+  /** An iCloud link that lets the reader in. */
+  room: string;
+}
+
 /** What can go in a Messages bubble. */
 export type BubbleMessage =
   | DealMessage
@@ -116,83 +149,17 @@ export type BubbleMessage =
   | SplitMessage
   | PicksMessage;
 
-export type ShareMessage = BubbleMessage | FriendMessage | NudgeMessage;
+export type ShareMessage = BubbleMessage | FriendMessage | NudgeMessage | TripMessage;
 
-/** Connecting takes the app itself, and a nudge has its own way of being a text. */
+/** Connecting and sharing a trip take the app itself, and a nudge has its own
+ *  way of being a text. */
 export const fitsBubble = (message: ShareMessage): message is BubbleMessage =>
-  message.kind !== "friend" && message.kind !== "nudge";
+  message.kind !== "friend" && message.kind !== "nudge" && message.kind !== "trip";
 
-const PREFIX = "tab2-";
-/** Before SHORTHAND. Links like this are still out there. */
-const FIRST_PREFIX = "tab1-";
-const MAX_CENTS = 100_000_000; // $1M — far beyond friends, short of overflow
 const MAX_ITEMS = 100;
 export const MAX_NUDGE = 400;
 
-// ---------- Encoding ----------
-
-function toBase64Url(text: string): string {
-  let binary = "";
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function fromBase64Url(encoded: string): string {
-  const binary = atob(encoded.replace(/-/g, "+").replace(/_/g, "/"));
-  return new TextDecoder("utf-8", { fatal: true }).decode(
-    Uint8Array.from(binary, (c) => c.charCodeAt(0)),
-  );
-}
-
-// The stretches of JSON every message repeats, each swapped for one control
-// character, which makes links less than half as long. JSON never contains a
-// raw control character, so nothing a person types can be mistaken for one.
-//
-// This is part of the format: both phones need the same list in the same order.
-// Add to the end, never edit.
-const SHORTHAND = [
-  '{"kind":"deal","dealUid":"',
-  '{"kind":"payment",',
-  '{"kind":"close",',
-  '{"kind":"split","splitUid":"',
-  '{"kind":"picks","splitUid":"',
-  '"from":{"uid":"',
-  '","name":"',
-  '","app":true},',
-  '"to":"',
-  '"action":"offer",',
-  '"action":"accept",',
-  '"action":"decline",',
-  '"round":',
-  '"senderLends":true,',
-  '"senderLends":false,',
-  '"terms":{"amountCents":',
-  ',"currency":"USD",',
-  '"description":"',
-  '"interestType":"none"',
-  '"interestType":"simple","interestRate":',
-  '"dueDate":',
-  '"perk":"',
-  '"startDate":',
-  '"note":"',
-  '"at":',
-  '"debtUid":"',
-  '"paymentUid":"',
-  '"date":',
-  '","amountCents":',
-  '},{"id":"',
-  '"taxCents":0,"tipCents":0,"discountCents":0,',
-];
-
-const shorten = (json: string) =>
-  SHORTHAND.reduce((s, long, i) => s.replaceAll(long, String.fromCharCode(i + 1)), json);
-
-const expand = (short: string) =>
-  short.replace(/[\x01-\x1f]/g, (c) => SHORTHAND[c.charCodeAt(0) - 1]);
-
-export function encodeMessage(message: ShareMessage): string {
-  return PREFIX + toBase64Url(shorten(JSON.stringify(message)));
-}
+export const encodeMessage = (message: ShareMessage): string => pack(message);
 
 /** Find an encoded message in whatever was pasted: a bare code, a link, or a
  *  whole text message with a link in it. */
@@ -201,74 +168,14 @@ export function findEncoded(text: string): string | undefined {
 }
 
 export function decodeMessage(encoded: string): ShareMessage | null {
-  const short = encoded.startsWith(PREFIX);
-  if (!short && !encoded.startsWith(FIRST_PREFIX)) return null;
   try {
-    const text = fromBase64Url(encoded.slice(PREFIX.length));
-    return readMessage(JSON.parse(short ? expand(text) : text));
+    return readMessage(unpack(encoded));
   } catch {
     return null;
   }
 }
 
 // ---------- Validation ----------
-//
-// Each reader returns a clean value or throws; decodeMessage turns any throw
-// into null. Objects are rebuilt field by field so nothing unexpected rides in.
-
-type Raw = Record<string, unknown>;
-
-function fail(): never {
-  throw new Error("Unreadable message");
-}
-
-function readObject(value: unknown): Raw {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Raw)
-    : fail();
-}
-
-function readArray<T>(value: unknown, max: number, read: (item: unknown) => T): T[] {
-  return Array.isArray(value) && value.length <= max ? value.map(read) : fail();
-}
-
-function readInt(value: unknown, min: number, max: number): number {
-  return Number.isInteger(value) && (value as number) >= min && (value as number) <= max
-    ? (value as number)
-    : fail();
-}
-
-function readText(value: unknown, max: number): string {
-  if (typeof value !== "string") return fail();
-  const text = value.trim();
-  return text.length > 0 && text.length <= max ? text : fail();
-}
-
-function optional<T>(value: unknown, read: (value: unknown) => T): T | undefined {
-  return value === undefined || value === null ? undefined : read(value);
-}
-
-function readOneOf<T extends string>(value: unknown, allowed: readonly T[]): T {
-  return allowed.includes(value as T) ? (value as T) : fail();
-}
-
-const readUid = (v: unknown) =>
-  typeof v === "string" && /^[A-Za-z0-9]{4,32}$/.test(v) ? v : fail();
-const readAmount = (v: unknown) => readInt(v, 1, MAX_CENTS);
-const readExtra = (v: unknown) => readInt(v, 0, MAX_CENTS);
-const readCurrency = (v: unknown) => readOneOf(v, CURRENCIES);
-// 2000 through 2100.
-const readDate = (v: unknown) => readInt(v, 946_684_800_000, 4_102_444_800_000);
-const readDescription = (v: unknown) => readText(v, 120);
-const readNote = (v: unknown) => readText(v, 280);
-
-/** Only ever iCloud's own links: this one gets opened by the phone. */
-function readInbox(value: unknown): string {
-  const url = new URL(readText(value, 600));
-  return url.protocol === "https:" && /^(www\.)?icloud\.com(\.cn)?$/.test(url.hostname) && !url.port
-    ? url.href
-    : fail();
-}
 
 function readPay(value: unknown): PayHandles {
   const raw = readObject(value);
@@ -395,7 +302,7 @@ function readMessage(value: unknown): ShareMessage {
         action: readOneOf(raw.action, ["invite", "accept"] as const),
         from,
         to: optional(raw.to, (v) => readText(v, 60)),
-        inbox: readInbox(raw.inbox),
+        inbox: readICloudLink(raw.inbox),
       };
     case "nudge":
       return {
@@ -405,6 +312,21 @@ function readMessage(value: unknown): ShareMessage {
         debtUid: optional(raw.debtUid, readUid),
         pay: optional(raw.pay, readPay),
       };
+    case "trip": {
+      const members = readRoster(raw.members);
+      const mid = readUid(raw.mid);
+      if (!members.some((m) => m.mid === mid)) fail();
+      return {
+        kind: "trip",
+        from,
+        tripUid: readUid(raw.tripUid),
+        name: readDescription(raw.name),
+        currency: readCurrency(raw.currency),
+        mid,
+        members,
+        room: readICloudLink(raw.room),
+      };
+    }
     default:
       return fail();
   }

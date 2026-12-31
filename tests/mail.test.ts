@@ -5,28 +5,24 @@ import "fake-indexeddb/auto";
 import type { Table } from "dexie";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, getSettings, updateSettings } from "../src/db/db";
-import type { Person } from "../src/db/models";
 import { personNets } from "../src/features/balances";
 import {
   acceptDeal,
   counterDeal,
-  declineDeal,
   proposeDebt,
   receiveDeal,
   startDeal,
 } from "../src/features/deals/api";
 import { addDebt, closeDebt } from "../src/features/debts/api";
-import { linkSender, mySender, saveMyName } from "../src/features/identity";
+import { linkSender, mySender } from "../src/features/identity";
 import {
   acceptInvite,
   block,
   collectMail,
   disconnect,
   finishMail,
-  inviteMessage,
   isConnected,
   mailPath,
-  makeInvite,
   nudgeDirectly,
   nudgedLately,
   pathForAlert,
@@ -47,49 +43,18 @@ import {
   toggleSplitParticipant,
   updateSplit,
 } from "../src/features/splits/api";
-import { findUntold, told, untoldMessage } from "../src/features/untold";
-import { buildBackup, restoreBackup } from "../src/lib/export";
+import { findUntold, untoldMessage } from "../src/features/untold";
 import { mailLine } from "../src/lib/mailLine";
 import {
   decodeMessage,
   encodeMessage,
-  type FriendMessage,
   type PaymentMessage,
   type SplitMessage,
 } from "../src/lib/messages";
-import { setNativeExtras, type NativeExtras } from "../src/lib/platform";
 import { Cloud } from "./cloud";
+import { connect, deliver, invite, person, Phone } from "./phone";
 
 let cloud: Cloud;
-
-class Phone {
-  private saved = "";
-  constructor(private owner: string) {}
-  async setUp() {
-    await db.delete();
-    await db.open();
-    await saveMyName(this.owner);
-    this.saved = JSON.stringify(await buildBackup());
-    return this;
-  }
-  async use<T>(work: () => Promise<T>): Promise<T> {
-    setNativeExtras({ mail: cloud.as(this.owner) } as unknown as NativeExtras);
-    await restoreBackup(this.saved);
-    const result = await work();
-    this.saved = JSON.stringify(await buildBackup());
-    return result;
-  }
-  /** Open the app: whatever's come in gets taken in. */
-  open() {
-    return this.use(async () => {
-      await collectMail();
-      return db.mail.toArray();
-    });
-  }
-}
-
-const person = async (name: string): Promise<Person> =>
-  (await db.people.filter((p) => p.name === name).first())!;
 
 /** The only friend, deal, debt or receipt on whichever phone this is. */
 const only = async <T>(rows: Table<T, number>): Promise<T> => {
@@ -99,39 +64,20 @@ const only = async <T>(rows: Table<T, number>): Promise<T> => {
 };
 const net = async () => (await personNets((await only(db.people)).id!))[0].netCents;
 
-/** What the courier does, without the wait. */
-async function deliver() {
-  const me = mySender(await getSettings())!;
-  for (const item of await findUntold()) {
-    await sendTo(item.person, untoldMessage(item, me)!);
-    await told(item);
-  }
-}
-
-/** The invite, as a link would carry it. */
-async function invite(name: string): Promise<FriendMessage> {
-  await makeInvite(await person(name));
-  const sent = inviteMessage(await person(name), mySender(await getSettings())!);
-  return decodeMessage(encodeMessage(sent)) as FriendMessage;
-}
-
 let cayl: Phone;
 let gabe: Phone;
 let jordan: Phone;
 
 beforeEach(async () => {
   cloud = new Cloud();
-  cayl = await new Phone("Cayl").setUp();
-  gabe = await new Phone("Gabe").setUp();
-  jordan = await new Phone("Jordan").setUp();
+  cayl = await new Phone(cloud, "Cayl").setUp();
+  gabe = await new Phone(cloud, "Gabe").setUp();
+  jordan = await new Phone(cloud, "Jordan").setUp();
   await cayl.use(() => addPerson("Gabe"));
 });
 
 async function connected() {
-  const message = await cayl.use(() => invite("Gabe"));
-  await gabe.use(() => acceptInvite(message, "Cayl", () => addPerson("Cayl")));
-  await cayl.open();
-  await cayl.use(() => db.mail.clear());
+  await connect(cayl, gabe);
   cloud.alerts = [];
 }
 

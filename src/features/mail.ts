@@ -229,6 +229,7 @@ async function apply(person: Person, message: ShareMessage): Promise<string | un
     }
     case "split":
     case "friend":
+    case "trip":
       return undefined;
   }
 }

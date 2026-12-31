@@ -185,6 +185,70 @@ export interface Trip {
   participantIds: number[];
   status: TripStatus;
   createdAt: number;
+
+  // Everything below is for a trip we all share (features/trips/shared.ts).
+
+  /** The same on every phone in it. */
+  uid?: string;
+  /** Where it lives in iCloud. With an owner after a "|", it's somebody else's
+   *  that I joined. Without a room, the trip is only on this phone. */
+  room?: string;
+  members?: TripMember[];
+  /** `mid` of whoever started it. */
+  host?: string;
+  /** How far into the room I've read. */
+  cursor?: string;
+  /** When the list of members I have was sent, by iCloud's clock. */
+  rosterAt?: number;
+  /** What's been taken off, so it can't come back. */
+  gone?: string[];
+  /** The newest thing I've seen in it. */
+  seenAt?: number;
+  /** It used to be shared, and this is the copy I got to keep. */
+  ended?: "closed" | "left";
+}
+
+/** Somebody in a shared trip. */
+export interface TripMember {
+  /** What everyone's phone calls them here. */
+  mid: string;
+  /** Who that is on this phone. */
+  participantId: number;
+  /** As the person who started the trip put it. */
+  name: string;
+  /** The iCloud account that speaks for them. Without one they're only a name. */
+  account?: string;
+  /** Their `Settings.myUid`, if whoever started the trip knows it. */
+  phone?: string;
+  /** By iCloud's clock. From here on, only they can say a payment reached them. */
+  joinedAt?: number;
+  /** Out of the trip, though what they spent still counts. */
+  left?: boolean;
+
+  // Only on the phone of whoever started it.
+
+  /** They're to be let in as soon as we're connected. */
+  wanted?: boolean;
+  /** Their key to the room, until the invite with it is on its way. */
+  invite?: string;
+  /** Which of iCloud's guests they are. */
+  guest?: string;
+  invitedAt?: number;
+}
+
+/** Something I did in a shared trip that the others don't know about yet. At
+ *  most one for each thing: a second change to it replaces the first. */
+export interface TripOut {
+  id?: number;
+  tripId: number;
+  /** The expense or payment it's about, or the trip itself. */
+  uid: string;
+  kind: "expense" | "paid" | "got" | "gone" | "roster" | "hi";
+  /** Names this one change, so sending it twice does nothing. */
+  key: string;
+  at: number;
+  /** How it was before, for Undo. Missing when it's new. */
+  before?: { expense: TripExpense } | { paid: TripSettlement };
 }
 
 export interface TripExpenseSplit {
@@ -220,6 +284,11 @@ export interface TripExpense {
   /** Coupons/comps, as a positive amount taken off the bill. */
   discountCents?: number;
   createdAt: number;
+  /** For a shared trip: its name on every phone, the `mid` of who added it, and
+   *  when this version of it was sent, by iCloud's clock. */
+  uid?: string;
+  by?: string;
+  sentAt?: number;
 }
 
 export interface TripSettlement {
@@ -231,6 +300,12 @@ export interface TripSettlement {
   date: number;
   note?: string;
   createdAt: number;
+  /** The same three as on an expense. */
+  uid?: string;
+  by?: string;
+  sentAt?: number;
+  /** Whoever was owed has said it reached them. */
+  gotAt?: number;
 }
 
 // ---------- Deals (negotiating a debt before it exists) ----------
