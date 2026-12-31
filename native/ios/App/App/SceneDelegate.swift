@@ -16,11 +16,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         self.window = window
         PhonePlugin.opened = connectionOptions.urlContexts.first.map { Self.path($0.url) }
             ?? connectionOptions.notificationResponse.flatMap(PhonePlugin.path(for:))
+        if let invite = connectionOptions.cloudKitShareMetadata { Self.accept(invite) }
     }
 
     /// Only after iCloud has checked who someone is (Mailbox.join). They're asked to
     /// tap Connect again, which picks up from here.
     func windowScene(_ windowScene: UIWindowScene, userDidAcceptCloudKitShareWith invite: CKShare.Metadata) {
+        Self.accept(invite)
+    }
+
+    private static func accept(_ invite: CKShare.Metadata) {
         CKContainer(identifier: invite.containerIdentifier).accept(invite) { _, error in
             if let error { NSLog("iCloud: \(error)") }
         }

@@ -182,12 +182,15 @@ function Frame({
   title,
   tone,
   answerable,
+  appOnly,
   children,
 }: {
   title: string;
   tone?: Tone;
   /** There's something to do here, so say it can be done on this device. */
   answerable?: boolean;
+  /** Nothing to do here but take it to the app. */
+  appOnly?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -202,7 +205,7 @@ function Frame({
       />
       <main className="app-main">
         {children}
-        <OpenInApp />
+        <OpenInApp big={appOnly} />
         {answerable && !isNativePlatform() && <OtherDevices />}
       </main>
     </div>
@@ -210,12 +213,15 @@ function Frame({
 }
 
 /** Links open in Safari even on a phone that has the app. This hands them over. */
-function OpenInApp() {
+function OpenInApp({ big }: { big?: boolean }) {
   const { code } = useParams();
   if (isNativePlatform() || visitorDevice() !== "iphone") return null;
   return (
-    <a className="btn ghost" href={`${APP_SCHEME}://open/${code}`}>
-      Have the {APP_NAME} app? Open it there
+    <a
+      className={big ? "btn primary big block link-btn" : "btn ghost"}
+      href={`${APP_SCHEME}://open/${code}`}
+    >
+      {big ? `Open it in ${APP_NAME}` : `Have the ${APP_NAME} app? Open it there`}
     </a>
   );
 }
@@ -672,7 +678,7 @@ function OpenInvite({ message }: { message: FriendMessage }) {
   }
 
   return (
-    <Frame title={APP_NAME} tone="go">
+    <Frame title={APP_NAME} tone="go" appOnly answerable={visitorDevice() === "computer"}>
       <Hero
         over={`${name} wants to`}
         net="Connect"
@@ -686,7 +692,7 @@ function OpenInvite({ message }: { message: FriendMessage }) {
             Connecting works in the {APP_NAME} iPhone app. Links keep working either way.
           </p>
           {store && visitorDevice() === "iphone" && (
-            <a className="btn primary big block link-btn" href={store}>
+            <a className="btn block link-btn" href={store}>
               Get it on the App Store
             </a>
           )}

@@ -4,7 +4,8 @@ A private, on-device tracker for money you've lent to — or borrowed from —
 friends. Log personal loans, keep running balances, calculate interest and
 payment plans, split receipts, and haggle over the terms. Friends can agree to a
 debt, confirm a payment, or pick their items from a receipt through links you
-text each other, with no server in between.
+text each other, or straight through iCloud once they've connected. There's no
+server of ours in between.
 
 Runs as a website (PWA) and as an **iPhone app with an iMessage extension**
 (`native/`, wrapped with Capacitor).
@@ -13,9 +14,12 @@ Runs as a website (PWA) and as an **iPhone app with an iMessage extension**
 
 - **The app never moves money.** It's a ledger, not a payments app.
 - **All data stays on your device** (IndexedDB). No accounts, no backend, no
-  analytics. The one-time purchase is between you and Apple. Data leaves the phone only when *you* send it: a backup you
-  export, or a link you text to a friend. The link itself carries the
-  details, so anyone who has it can read them.
+  analytics. The one-time purchase is between you and Apple. Data leaves the
+  phone only when *you* send it: a backup you export, or something for a friend.
+  A link carries its details, so anyone who has it can read them.
+- **Connecting with a friend is opt-in**, one at a time, and both have to say yes.
+  After that, what you do on a tab you share goes to them by itself a few seconds
+  later, through an iCloud inbox only the two of you can open.
 - **One narrow, opt-in network exception:** the Currency Calculator can fetch
   a live exchange rate, but only when you tap "Fetch today's rate" — never
   automatically or in the background. That request sends nothing but a
@@ -31,8 +35,8 @@ Runs as a website (PWA) and as an **iPhone app with an iMessage extension**
 - Dexie.js over IndexedDB (local storage)
 - vite-plugin-pwa (installable, offline)
 - Vitest (unit tests, plus two-phone tests over an in-memory database)
-- Capacitor 9 plus three small pieces of Swift (`native/`): a plugin for what the
-  web can't do, the iMessage extension, and the widgets
+- Capacitor 9 plus a few small pieces of Swift (`native/`): a plugin for what the
+  web can't do, the iCloud inboxes, the iMessage extension, and the widgets
 
 Money is stored everywhere as **integer cents**; interest rates are annual
 decimals (`0.05` = 5%/yr).
@@ -165,8 +169,11 @@ hall of fame. Whatever gets added to it later is included.
   asks before it counts; Walk away asks first, and moves can be undone until
   they're sent; bubbles from inside the app; shorter links with a picture; Home
   Screen and Lock Screen widgets.
-- **Next:** App Store listing, sending straight to a friend's app with an alert
-  (iCloud), trips everyone in the group can add to.
+- **Phase 14 — Connected friends** ✅ built, not yet tried between two real
+  phones: one invite, and offers, payments, receipts and nudges go straight to a
+  friend's app with an alert that says what it's about; five seconds to undo;
+  disconnect, block and report.
+- **Next:** App Store listing, trips everyone in the group can add to.
 
 Also queued from real-device testing feedback: visible settlement-offset
 notes on regular debts.
@@ -174,9 +181,9 @@ notes on regular debts.
 See the project structure under `src/`: `db/` (models + Dexie), `lib/`
 (`finance`, `format`, `export`, `platform`, `ocr`, `reminders`, `tripSplit`,
 `stats`, `currency`, `debtMath`, `messages`, `deal`, `split`, `payLinks`,
-`nudge`, `chat`, `tug`, `feel`, `palettes`, `pan`, `who`, `linkCards`, `board`), `features/` (people, debts, payments, receipts,
+`nudge`, `chat`, `mailLine`, `tug`, `feel`, `palettes`, `pan`, `who`, `linkCards`, `board`), `features/` (people, debts, payments, receipts,
 reminders, trips, deals, splits, favors, repeats, identity, stats, balances,
-settings, chat, native, unlock, untold, board), `imessage/` (the screens inside Messages), `pages/`
+settings, chat, native, unlock, untold, mail, courier, board), `imessage/` (the screens inside Messages), `pages/`
 (including the Currency Calculator and the standalone Stats page), and
 `components/` (including `Hero`, `TugBar`, `Modal`, `SwipeRow`, `Segmented`,
 `Pages`, `BalanceChart`, `StatGrid`).
