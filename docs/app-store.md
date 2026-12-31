@@ -10,6 +10,7 @@ help pages on December 30, 2026.
 | Team ID | Yours, 10 characters | developer.apple.com > Account > Membership details |
 | App ID | `com.cblasingame.spitshake` | `APP_BUNDLE_ID` in `native/ios/App/Config.xcconfig` |
 | iMessage extension ID | `com.cblasingame.spitshake.messages` | Follows the app ID |
+| Widgets extension ID | `com.cblasingame.spitshake.widgets` | Follows the app ID |
 | App Group | `group.com.cblasingame.spitshake` | Follows the app ID |
 | In-app purchase ID | `com.cblasingame.spitshake.fullshake` | `UNLOCK_PRODUCT` in the same file, and `Unlock.storekit` |
 | SKU | `SPITSHAKE-IOS-001` | Only you see it |
@@ -27,6 +28,7 @@ the prefix before then, edit `APP_BUNDLE_ID`, `Unlock.storekit` and
 | --- | --- | --- |
 | `com.cblasingame.spitshake` | Yes, `group.com.cblasingame.spitshake` | Yes (always on) |
 | `com.cblasingame.spitshake.messages` | Yes, the same group | Not needed |
+| `com.cblasingame.spitshake.widgets` | Yes, the same group | Not needed |
 
 Nothing else. No push notifications, no Associated Domains, no iCloud: reminders
 are scheduled on the phone.
@@ -41,7 +43,7 @@ Xcode can register these by itself when you pick a team. If the list already sho
 one (Xcode names them like `XC com cblasingame spitshake`), open it instead of
 making it again.
 
-**The App Group first**, so there's something to connect the other two to:
+**The App Group first**, so there's something to connect the others to:
 
 1. Click **+**, choose **App Groups**, Continue.
 2. Description `Spitshake shared`. Identifier `group.com.cblasingame.spitshake`.
@@ -59,12 +61,18 @@ making it again.
 **The iMessage extension:** the same five steps with description
 `Spitshake Messages` and bundle ID `com.cblasingame.spitshake.messages`. Same group.
 
+**The widgets:** the same again with description `Spitshake Widgets` and bundle ID
+`com.cblasingame.spitshake.widgets`. Same group.
+
 **Then on your iPhone:**
 
-1. `npm --prefix native run sync`, then `npm --prefix native run open`.
-2. Click the blue App project, then Signing & Capabilities. For **App** and
-   **MessagesExtension**: "Automatically manage signing" on, your team chosen, and
-   the bundle IDs above showing. If there's a red error, click Try Again.
+1. Put your Team ID in `native/ios/App/Local.xcconfig`, as one line:
+   `DEVELOPMENT_TEAM = ` and the 10 characters. It signs all three pieces, and git
+   ignores the file, so new code never undoes it.
+2. `npm --prefix native run sync`, then `npm --prefix native run open`. Click the
+   blue App project, then Signing & Capabilities. **App**, **MessagesExtension**
+   and **Widgets** should each show your team and the bundle IDs above. If there's
+   a red error, click Try Again.
 3. Plug in the iPhone, unlock it, tap Trust, and choose it at the top of Xcode.
 4. Turn on Developer Mode on the iPhone: Settings > Privacy & Security > Developer
    Mode. It restarts. The switch appears once Xcode has seen the phone.
@@ -245,6 +253,11 @@ IN YOUR MESSAGES
 • Send offers, counters and payments as bubbles, right in the chat.
 • 22 free stickers, from "Got you" to considerably pettier.
 
+ON YOUR HOME SCREEN
+• Widgets for the whole tab, one friend, or whatever's waiting on you.
+• One tap from the Lock Screen to scanning a receipt.
+• Amounts stay off the Lock Screen unless you say so.
+
 FOR ROOMMATES AND TRIPS
 • Groups keep track of who covered what, then settle up in as few payments as possible.
 • Rent and shared subscriptions can put themselves on the tab each month.
@@ -315,6 +328,9 @@ TO TRY IT ON ONE DEVICE
 IMESSAGE
 Open the app once, then in Messages open a chat, tap +, and choose Spitshake.
 
+WIDGETS
+Open the app once first, then add them from the Home Screen or Lock Screen gallery. Until there is a debt or an offer, they say so.
+
 PAYMENT SHORTCUTS
 Buttons on a debt open Venmo, Cash App or Messages. The payment happens in those apps. Spitshake cannot see whether it went through, so the person who is owed confirms it by hand.
 
@@ -345,6 +361,12 @@ The Full Shake is free. On two real phones:
 - [ ] Close the app and open it cold, five times. The first screen should always
       appear within a few seconds
 - [ ] Send an offer in Messages, counter it from the other phone, shake on it
+- [ ] In the app, send an offer with "send a bubble", and another as a link. The link
+      should arrive with a picture
+- [ ] Walk away from an offer, close the sheet, then Undo it from the home screen
+- [ ] Add each widget, change something in the app, and see it follow. Flip the
+      large one. Tap a name in it. Hold down the app's icon and try the sizes there
+- [ ] Add the Lock Screen ones. No amounts, until Settings > Widgets says so
 - [ ] Record a payment, confirm it on the other phone, see both tabs drop
 - [ ] Scan a real receipt
 - [ ] Set a reminder for a few minutes away, close the app, wait
@@ -367,11 +389,15 @@ The Full Shake is free. On two real phones:
 | --- | --- |
 | It's a loan app (3.2.1) | It doesn't offer or broker loans. It records what two friends agreed. Point to the disclaimer and the 36% cap |
 | It should use in-app purchase for payments (3.1.1) | Friends repaying each other happens outside the app, in payment apps. The only thing sold is The Full Shake, through Apple |
-| It's a website in a wrapper (4.2) | Point to the iMessage extension, the document camera with on-device text recognition, haptics, stickers, local notifications, and that it works offline |
+| It's a website in a wrapper (4.2) | Point to the iMessage extension, the document camera with on-device text recognition, widgets, haptics, stickers, local notifications, and that it works offline |
 | They can't find the purchase (2.1) | Settings button, top right of the home screen > The Full Shake |
 
 ## After release
 
+- **Point the website at the App Store.** Put the app's Apple ID (the number) in
+  `APP_STORE_ID` in `src/lib/brand.ts` and merge it. People who answer a link on an
+  iPhone then get asked once if they want the app. Do it after it's live: before
+  that, the link goes nowhere.
 - Starting April 2027, apps built with the iOS 27.1 SDK or later also need
   screenshots for iPhone Duo.
 - In each update, raise `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, and

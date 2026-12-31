@@ -8,7 +8,8 @@
 // balance and never writes the ledger itself.
 
 import type { PayHandles } from "../db/models";
-import { decodeMessage, type Sender } from "./messages";
+import { decodeMessage, type Sender, type ShareMessage } from "./messages";
+import { isFrom } from "./who";
 
 export interface Snapshot {
   currency: string;
@@ -23,6 +24,8 @@ export interface Snapshot {
   }[];
   /** Open debts both sides agreed to. */
   debts: ChatDebt[];
+  /** Offers still open, and who each one is with. */
+  deals: { uid: string; person: ChatPerson }[];
   /** Unfinished receipts friends could pick from, as encoded split messages. */
   receipts: { code: string; title: string; totalCents: number; currency: string }[];
 }
@@ -68,7 +71,13 @@ export interface ChatMemory {
   people: Record<string, ChatPerson>;
 }
 
-export const EMPTY_SNAPSHOT: Snapshot = { currency: "USD", people: [], debts: [], receipts: [] };
+export const EMPTY_SNAPSHOT: Snapshot = {
+  currency: "USD",
+  people: [],
+  debts: [],
+  deals: [],
+  receipts: [],
+};
 
 /** iMessage refuses a link longer than this. */
 export const MAX_CHAT_URL = 5000;
@@ -77,6 +86,34 @@ export const MAX_CHAT_URL = 5000;
 export function knownPerson(from: Sender, snapshot: Snapshot): ChatPerson | undefined {
   const person = snapshot.people.find((p) => p.remoteUid === from.uid);
   return person && { id: person.id, name: person.name };
+}
+
+/**
+ * When a message is about something I have going with one friend but seems to
+ * come from somebody else, that friend. In a group chat anyone can tap a bubble.
+ * `sender` is who we'd otherwise take it to be from.
+ */
+export function mixedUpWith(
+  message: ShareMessage,
+  sender: ChatPerson,
+  snapshot: Snapshot,
+  waiting: ChatEvent[],
+): ChatPerson | undefined {
+  let friend: ChatPerson | undefined;
+  if (message.kind === "deal") {
+    friend =
+      snapshot.deals.find((d) => d.uid === message.dealUid)?.person ??
+      waiting.find((e) => {
+        const earlier = decodeMessage(e.code);
+        return earlier?.kind === "deal" && earlier.dealUid === message.dealUid;
+      })?.person;
+  } else if (message.kind === "payment" || message.kind === "close") {
+    friend = knownDebts(snapshot, waiting).find((d) => d.uid === message.debtUid)?.person;
+  }
+  if (!friend || samePerson(friend, sender)) return undefined;
+  const { id, name } = friend;
+  const remoteUid = snapshot.people.find((p) => p.id === id)?.remoteUid;
+  return isFrom({ name, remoteUid }, message.from) ? undefined : friend;
 }
 
 /**

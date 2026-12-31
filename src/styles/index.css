@@ -1074,6 +1074,119 @@ a.btn.block {
   overflow-y: auto;
 }
 
+/* What's about to go out: the words, and the card Messages makes of the link. */
+.outgoing {
+  display: grid;
+  gap: 8px;
+}
+.link-card {
+  background: var(--surface-2);
+  border-radius: 16px;
+  overflow: hidden;
+  display: grid;
+  padding-bottom: 10px;
+  font-size: 0.92rem;
+}
+.link-card-art {
+  background: var(--go);
+  color: var(--on-go);
+  height: 96px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  margin-bottom: 9px;
+}
+.link-card-art .art {
+  width: 240px;
+}
+.link-card-art.hands .art {
+  width: 110px;
+}
+.link-card b,
+.link-card > span {
+  padding: 0 14px;
+}
+.link-card > span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* ---------- Answers that never went out, and answers from strangers ---------- */
+.untold {
+  background: var(--them);
+  color: var(--on-them);
+  border-radius: var(--radius);
+  padding: 16px 18px 18px;
+}
+.untold h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+.untold p {
+  margin: 4px 0 14px;
+  line-height: 1.4;
+}
+.who {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.who .art {
+  width: 170px;
+  margin: 28px auto 20px;
+}
+.who .art.faded {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.who h2 {
+  margin: 0;
+  font-size: 2.1rem;
+  line-height: 1.08;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+}
+.who p {
+  margin: 14px 0 0;
+  font-size: 1.08rem;
+  line-height: 1.45;
+}
+.who .stack {
+  margin-top: auto;
+  padding-top: 26px;
+}
+
+/* ---------- The website, pointing at the app ---------- */
+.reasons {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.reasons li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.scan {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.scan svg {
+  flex: none;
+  width: 160px;
+  height: 160px;
+  border-radius: 12px;
+}
+.scan p {
+  margin: 0;
+  line-height: 1.4;
+}
+
 /* ---------- Deals: their side, your side, and a handshake between ---------- */
 .sides {
   flex: 1;

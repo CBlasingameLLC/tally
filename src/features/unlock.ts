@@ -28,12 +28,15 @@ export function setUnlock(change: Partial<Unlock>): void {
   watching.forEach((tell) => tell());
 }
 
+export function unlocked(): boolean {
+  return current.owned;
+}
+
+export function watchUnlock(tell: () => void): () => void {
+  watching.add(tell);
+  return () => watching.delete(tell);
+}
+
 export function useUnlock(): Unlock {
-  return useSyncExternalStore(
-    (tell) => {
-      watching.add(tell);
-      return () => watching.delete(tell);
-    },
-    () => current,
-  );
+  return useSyncExternalStore(watchUnlock, () => current);
 }

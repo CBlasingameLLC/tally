@@ -1,11 +1,12 @@
 import Foundation
 
-/// The folder the app and its iMessage extension share. They're two programs
-/// that can't see each other's data, so the app leaves a snapshot of who's who
-/// here, and the extension leaves events for the app to play back.
+/// The folder the app shares with its iMessage extension and its widgets.
+/// They're programs that can't see each other's data, so the app leaves a
+/// snapshot of who's who for one and a board to draw for the other, and the
+/// iMessage extension leaves events for the app to play back.
 ///
-/// Swift never looks inside: it's all JSON, written and read by the web code
-/// (src/lib/chat.ts).
+/// It's all JSON written by the web code (src/lib/chat.ts, src/lib/board.ts).
+/// Swift only looks inside the board.
 enum ChatBox {
     private static var folder: URL? {
         guard let group = Bundle.main.object(forInfoDictionaryKey: "AppGroup") as? String else { return nil }

@@ -2,15 +2,22 @@
 // what happened in Messages while it was closed. See lib/chat.ts.
 
 import { db, getSettings, peekSettings, updateSettings } from "../db/db";
-import type { Debt } from "../db/models";
-import type { ChatEvent, ChatPerson, Snapshot } from "../lib/chat";
+import type { Debt, Person } from "../db/models";
+import { samePerson, type ChatEvent, type ChatPerson, type Snapshot } from "../lib/chat";
 import { moveKey } from "../lib/deal";
 import { debtOutstandingCents } from "../lib/debtMath";
-import { decodeMessage, encodeMessage, type PaymentMessage, type Sender } from "../lib/messages";
+import {
+  decodeMessage,
+  encodeMessage,
+  type PaymentMessage,
+  type Sender,
+  type ShareMessage,
+} from "../lib/messages";
 import { splitTotalCents } from "../lib/split";
+import { isFrom } from "../lib/who";
 import { personNets } from "./balances";
-import { receiveDeal, recordSentDeal } from "./deals/api";
-import { findSender } from "./identity";
+import { dealTold, receiveDeal, recordSentDeal } from "./deals/api";
+import { findSender, linkSender, mySender } from "./identity";
 import {
   acceptPayment,
   findSharedDebt,
@@ -24,10 +31,7 @@ import { receivePicks, splitMessage } from "./splits/api";
 /** Safe inside a live query: reads only. */
 export async function buildSnapshot(): Promise<Snapshot> {
   const settings = await peekSettings();
-  const me: Sender | undefined =
-    settings.myUid && settings.myName
-      ? { uid: settings.myUid, name: settings.myName }
-      : undefined;
+  const me = mySender(settings);
   const people = await db.people.orderBy("name").toArray();
   const nameOf = (id: number) => people.find((p) => p.id === id)?.name ?? "Someone";
 
@@ -44,6 +48,8 @@ export async function buildSnapshot(): Promise<Snapshot> {
       description: debt.description,
     });
   }
+
+  const deals = await db.deals.where("status").anyOf("myMove", "theirMove").toArray();
 
   const receipts: Snapshot["receipts"] = [];
   if (me) {
@@ -76,6 +82,7 @@ export async function buildSnapshot(): Promise<Snapshot> {
       })),
     ),
     debts,
+    deals: deals.map((d) => ({ uid: d.uid, person: { id: d.personId, name: nameOf(d.personId) } })),
     receipts,
   };
 }
@@ -87,6 +94,26 @@ async function resolvePerson(person: ChatPerson, from?: Sender): Promise<number>
   const name = person.name.trim().toLowerCase();
   const sameName = await db.people.filter((p) => p.name.toLowerCase() === name).first();
   return sameName?.id ?? (await addPerson(person.name));
+}
+
+/**
+ * Whether something they sent, about a deal or debt I have with one friend, is
+ * from that friend. The extension has asked already when it couldn't tell, so
+ * who it says the message is from counts for as much as the phone's own uid.
+ */
+async function isFromFriend(message: ShareMessage, who: ChatPerson): Promise<boolean> {
+  let personId: number | undefined;
+  if (message.kind === "deal") {
+    personId = (await db.deals.where("uid").equals(message.dealUid).first())?.personId;
+  } else if (message.kind === "payment" || message.kind === "close") {
+    personId = (await findSharedDebt(message.debtUid))?.personId;
+  }
+  const friend: Person | undefined = personId === undefined ? undefined : await db.people.get(personId);
+  if (!friend || isFrom(friend, message.from)) return true;
+  const { id, name } = friend;
+  if (!samePerson(who, who.id === undefined ? { name } : { id, name })) return false;
+  await linkSender(id!, message.from);
+  return true;
 }
 
 /** Only the person who's owed can say a payment arrived; only the one who owes
@@ -109,6 +136,8 @@ async function play(event: ChatEvent): Promise<boolean> {
     if (!settings.myUid) {
       await updateSettings({ myUid: message.from.uid, myName: message.from.name });
     }
+  } else if (!(await isFromFriend(message, event.person))) {
+    return false;
   }
 
   switch (message.kind) {
@@ -116,7 +145,7 @@ async function play(event: ChatEvent): Promise<boolean> {
       const personId = await resolvePerson(event.person, mine ? undefined : message.from);
       const received = await (mine ? recordSentDeal : receiveDeal)(message, personId);
       if (mine && received.ok) {
-        await db.deals.update(received.dealId, { chatMove: moveKey(message) });
+        await dealTold(received.dealId, moveKey(message));
       }
       return received.ok;
     }
@@ -125,7 +154,10 @@ async function play(event: ChatEvent): Promise<boolean> {
       if (!debt || !mayPlay(debt, message, event.dir)) return false;
       if (mine) {
         if (message.action === "sent") await recordSentPayment(debt, message);
-        else if (message.action === "received") await acceptPayment(debt, message);
+        else if (message.action === "received") {
+          const { id } = await acceptPayment(debt, message);
+          await db.payments.update(id!, { untold: undefined });
+        }
       } else if (message.action !== "sent") {
         await receivePaymentReply(debt, message);
       }

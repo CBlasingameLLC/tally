@@ -72,13 +72,18 @@ Paying a debt off exactly settles it; deleting that payment reopens it.
 
 ### Sharing without a server
 
-Two phones stay in step by **sending each other links**. There is no relay, and adding one is a product decision, not a refactor.
+Two phones stay in step by **sending each other links**. There is no relay yet; CloudKit is the agreed next step (see the roadmap), not a server of ours.
 
-- `lib/messages.ts` defines every message (`deal`, `payment`, `close`, `split`, `picks`), and packs it into a URL fragment (`#/open/tab1-…`) so a web host never receives it. **`decodeMessage` treats a link as hostile input**: anything malformed returns `null`. Add a field there and you must validate it there.
+- `lib/messages.ts` defines every message (`deal`, `payment`, `close`, `split`, `picks`), and packs it into a URL fragment (`#/open/tab2-…`) so a web host never receives it. **`decodeMessage` treats a link as hostile input**: anything malformed returns `null`. Add a field there and you must validate it there. `tab2` swaps common JSON for the one-character codes in `SHORTHAND`; **only ever add to the end of that list**, or phones on different versions can't read each other. `tab1` (no shorthand) still opens.
 - `components/ShareSheet.tsx` shows the exact words before they go; `pages/OpenPage.tsx` is where every link lands. **Opening a link must never change data by itself** — only a tap does.
 - Links get opened twice, out of order, and by the wrong person. Every `receive*` function has to be safe to repeat, and has to refuse what the sender isn't entitled to say: only the person who's **owed** can confirm a payment or forgive a debt. Check `direction` before calling into `features/payments/shared.ts`.
+- **A link opens for whoever taps it**, and links land in group chats. `lib/who.ts#isFrom` decides whether an answer is from the friend it was meant for: their `remoteUid`, or their first name if we've never heard from them. Anyone else gets the "Is Jordan really Gabe?" question (`components/IsItThem.tsx`), on `OpenPage` and inside iMessage, and `receiveDeal` returns `"stranger"` rather than trust the caller. An offer also carries `to`, a first name, for the "Answer as Gabe" button.
+- **Doing something and telling them are two steps**, so every move (`Deal`, `Payment`, `Debt`) keeps `untold` until it's sent. `features/untold.ts` finds them for Home's "Not sent yet", `components/TellSheets.tsx` sends them, and `undoDeal` takes a deal move back while nobody's heard. A new kind of move needs all three.
+- `lib/linkCards.ts` picks the picture a link shows in Messages. `vite.config.ts` builds one page per picture (`/offer`, `/deal`, `/answer`, `/tab`, `/receipt`), all the same app with different preview tags, because a preview can only come from HTML the server sends. That path is the one thing the host learns.
 - `Settings.myUid` identifies this install; `Person.remoteUid` remembers who sent a link (`features/identity.ts`). The matching debt on both phones shares one `Debt.uid`. No `uid` = only I know about it.
-- `spitshake://open/<code>` opens the same message in the app; Swift hands the path to `features/native.ts#goTo`, which allows only `unlock` and `open/tab1-…`.
+- `spitshake://open/<code>` opens the same message in the app; Swift hands the path to `features/native.ts#goTo`, which allows only messages and the screens widgets point at. Anyone can make such a link, so nothing it reaches may act by itself.
+- For a friend known to have the app (`Person.hasApp`, learned from `from.app`), `ShareSheet` sends the iMessage bubble from inside the app (`sendBubble`, Apple's compose sheet). Everyone else gets the link.
+- `APP_STORE_ID` in `lib/brand.ts` is empty until release. Filling it in turns on `components/GetTheApp.tsx`: iPhone only, after they've answered, once a month at most.
 - `lib/shareLink.ts`: on the web the link points at the page's own origin. The iPhone builds have no public address, so `.env.native` and `.env.imessage` set `VITE_SHARE_URL` (the site on Cloudflare, which `wrangler.jsonc` describes); without it, messages carry a code to paste under + → Open a link.
 
 **Deals** (`lib/deal.ts`, `features/deals`) are negotiations: rounds of terms, whose move it is, then agreed or declined. They touch **no balance** until both sides agree, then become an ordinary `Debt`. An existing debt can be put to the other person (`proposeDebt`) as long as it has no payments yet. Only those carry `terms.startDate`, and every place that spells out terms has to say it: interest may already have been running.
@@ -140,16 +145,28 @@ Dexie runs the live-query function in a **read-only** transaction; any `put`/`ad
 
 ### The iPhone app
 
-`native/` is its own npm package holding the Capacitor tooling and the committed Xcode project. `npm --prefix native run sync` (Node 24) builds the web code and copies it in. Anything that names or numbers the app is in `Config.xcconfig`. Two pieces of Swift matter:
+`native/` is its own npm package holding the Capacitor tooling and the committed Xcode project. `npm --prefix native run sync` (Node 24) builds the web code and copies it in. Anything that names or numbers the app is in `Config.xcconfig`; the signing team is in `Local.xcconfig`, which git ignores. Three pieces of Swift matter:
 
 - `App/PhonePlugin.swift` does what the web can't: text recognition, the document camera, reminders, the share sheet, the status bar, sounds, haptics, the app icon, the purchase, a safety copy of the ledger (iOS can clear a web view's storage), and the shared folder below. Its other half is `src/features/native.ts`, loaded only when `isNativePlatform()`. The method names have to match; `tests/native.test.ts` checks.
-- `Messages/MessagesViewController.swift` hosts the iMessage screens and hands bubbles to Messages. Its other half is `src/imessage/host.ts`.
+- `Messages/MessagesViewController.swift` hosts the iMessage screens and hands bubbles to Messages. Its other half is `src/imessage/host.ts`. `Shared/Bubble.swift` builds a bubble for it and for the app.
+- `Widgets/` is the Home Screen and Lock Screen (next section).
+
+### Widgets
+
+A widget can't run the web code, so the app leaves it a finished **board**: `lib/board.ts#makeBoard` works out every amount, sentence, color and tap target, `features/native.ts` writes it to the shared folder whenever something changes, and Swift only lays it out. **Never work out money in Swift.** All of them are free; they wear whichever palette is on.
+
+- `Widgets/Views.swift` has the faces, with nothing about timelines, so `UITests/WidgetTests.swift` can draw each one from `sample-board.json` (written by `tests/board.test.ts -u`; also what the widget gallery shows). `Widgets.swift` says which sizes each comes in.
+- Buttons need iOS 17, so on 16 the large tab doesn't flip, and there's no one-friend widget.
+- Holding down the app's icon offers the sizes of the first widget in `TabWidgets`, so that one comes in all three.
+- Amounts are `privacySensitive` and left off the Lock Screen unless `Settings.lockAmounts` is on.
+- A tinted Home Screen keeps only opacity: `Paint.flat` drops the fills so words stay readable.
+- A new palette needs a `hands-<id>` image in `Widgets/Assets.xcassets` (a test checks). A new place to tap has to be allowed in `goTo`.
 
 ### iMessage
 
 The extension is a separate program: it **can't see the ledger**, and nothing it does can be trusted to have reached the app. So they share a folder (an App Group), and the web code on each side does the thinking (`lib/chat.ts`):
 
-- The app writes a **Snapshot** (who's who, agreed debts, receipts to send) whenever its data changes.
+- The app writes a **Snapshot** (who's who, agreed debts, open deals, receipts to send) whenever its data changes. `lib/chat.ts#mixedUpWith` uses the deals to notice an answer from the wrong person.
 - The extension writes **ChatEvents**: each message I sent, or acted on. The app plays them back with `features/chat.ts#playChatEvents` when it opens. Playback goes through the same `receive*` functions as links, so it's safe to repeat and refuses what a sender isn't entitled to say.
 - The extension never works out a balance. With events still waiting, it says to open the app rather than show an old number.
 - Messages gives chats anonymous ids, so I say once who each chat is with (`ChatMemory`).
@@ -187,5 +204,5 @@ The iPhone side can be driven in Chromium too: give the page a `window.Capacitor
 ## Repo / workflow notes
 
 - Work on a branch; it's reviewed via a draft PR into `main`.
-- Roadmap (see README): everything through Phase 12 is done, and Phase 5 (the iPhone app and iMessage) is built but hasn't run on a real phone. Next: the App Store listing (`docs/app-store.md`), universal links, Android. Still queued from real-device testing feedback: settlement-offset notes on regular debts. The Xcode project can be edited from a cloud session but only compiled by the macOS CI job or on the user's Mac.
+- Roadmap (see README): everything through Phase 13 is done, and Phase 5 (the iPhone app and iMessage) is built but hasn't run on a real phone. Next: the App Store listing (`docs/app-store.md`), then direct sending and alerts between friends through CloudKit (iPhone only; the owner chose it over a relay on Cloudflare), then trips everyone in the group can add to. The website stays minimal: answer a link, get pointed at the app. Still queued from real-device testing feedback: settlement-offset notes on regular debts. The Xcode project can be edited from a cloud session but only compiled by the macOS CI job or on the user's Mac.
 - PWA manifest + service worker are configured in `vite.config.ts` (vite-plugin-pwa); icons live in `public/` (PNG 192/512 + maskable + apple-touch, generated from the SVGs).

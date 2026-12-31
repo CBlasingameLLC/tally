@@ -5,6 +5,7 @@
 import type { Deal, DealTerms } from "../db/models";
 import { formatDate, formatMoney, formatPercent } from "./format";
 import type { DealMessage, Sender } from "./messages";
+import { firstName } from "./who";
 
 export type DealState = Pick<
   Deal,
@@ -126,12 +127,17 @@ export function recordSentMessage(deal: DealState | undefined, message: DealMess
 /** The message that tells the other person where I've left things, or null when
  *  they're the ones who acted last. Derived from the deal, so a link that got
  *  lost can always be sent again. */
-export function outgoingDealMessage(deal: DealState, me: Sender): DealMessage | null {
+export function outgoingDealMessage(
+  deal: DealState,
+  me: Sender,
+  to?: string,
+): DealMessage | null {
   const last = deal.rounds[deal.rounds.length - 1];
   const base = {
     kind: "deal" as const,
     dealUid: deal.uid,
     from: me,
+    to: to && firstName(to).slice(0, 60),
     round: deal.rounds.length,
     senderLends: deal.iLend,
     terms: last.terms,
@@ -145,6 +151,18 @@ export function outgoingDealMessage(deal: DealState, me: Sender): DealMessage | 
       action: deal.status === "agreed" ? "accept" : "decline",
       at: deal.closedAt!,
     };
+  }
+  return null;
+}
+
+/** Taking back my last move, while it hasn't been sent: the deal as it was
+ *  before, or null when there's nothing before it (my opening offer). */
+export function takeBack(deal: DealState): DealState | null {
+  if (deal.closedBy === "me") {
+    return { ...deal, status: "myMove", closedBy: undefined, closedAt: undefined };
+  }
+  if (deal.status === "theirMove" && deal.rounds.length > 1) {
+    return { ...deal, status: "myMove", rounds: deal.rounds.slice(0, -1) };
   }
   return null;
 }

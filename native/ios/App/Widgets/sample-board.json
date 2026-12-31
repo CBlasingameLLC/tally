@@ -1,0 +1,136 @@
+{
+  "colors": {
+    "me": "#2340e0",
+    "meTint": "#a3b3ff",
+    "them": "#ff7a3d",
+    "themText": "#b8420f",
+    "themLit": "#ffa476",
+    "go": "#d9f24b",
+    "art": "classic"
+  },
+  "total": {
+    "over": "Friends owe you, all told",
+    "overShort": "They owe you",
+    "amount": "$547.80",
+    "lean": "me",
+    "share": 0.8
+  },
+  "tabs": [
+    {
+      "title": "Gabe",
+      "detail": "Car loan",
+      "amount": "$500",
+      "note": "owes you",
+      "lean": "me",
+      "path": "person/1"
+    },
+    {
+      "title": "Sam",
+      "detail": "Concert tickets",
+      "amount": "$62",
+      "note": "owes you",
+      "lean": "me",
+      "path": "person/4"
+    },
+    {
+      "title": "Jess",
+      "detail": "Groceries",
+      "amount": "$38.20",
+      "note": "you owe",
+      "lean": "them",
+      "path": "person/2"
+    },
+    {
+      "title": "Theo",
+      "detail": "Taco night",
+      "amount": "$24",
+      "note": "owes you",
+      "lean": "me",
+      "path": "person/5"
+    }
+  ],
+  "waiting": [
+    {
+      "title": "Priya",
+      "detail": "Wants to borrow: concert tickets",
+      "brief": "Wants to borrow",
+      "amount": "$60",
+      "note": "Your move",
+      "lean": "even",
+      "mine": true,
+      "path": "deal/1"
+    },
+    {
+      "title": "Gabe",
+      "detail": "You offered: ski pass",
+      "brief": "You offered",
+      "amount": "$120",
+      "note": "No answer yet",
+      "lean": "even",
+      "mine": false,
+      "path": "deal/1"
+    },
+    {
+      "title": "Jess",
+      "detail": "You paid them: groceries",
+      "brief": "You paid them",
+      "amount": "$40",
+      "note": "Not confirmed yet",
+      "lean": "even",
+      "mine": false,
+      "path": "deal/1"
+    }
+  ],
+  "friends": [
+    {
+      "title": "Gabe",
+      "detail": "Car loan",
+      "amount": "$500",
+      "note": "owes you",
+      "lean": "me",
+      "path": "person/1",
+      "id": 1
+    },
+    {
+      "title": "Jess",
+      "detail": "Groceries",
+      "amount": "$38.20",
+      "note": "you owe",
+      "lean": "them",
+      "path": "person/2",
+      "id": 2
+    },
+    {
+      "title": "Priya",
+      "detail": "Nothing between you",
+      "amount": "Even",
+      "note": "all square",
+      "lean": "even",
+      "path": "person/3",
+      "id": 3
+    },
+    {
+      "title": "Sam",
+      "detail": "Concert tickets",
+      "amount": "$62",
+      "note": "owes you",
+      "lean": "me",
+      "path": "person/4",
+      "id": 4
+    },
+    {
+      "title": "Theo",
+      "detail": "Taco night",
+      "amount": "$24",
+      "note": "owes you",
+      "lean": "me",
+      "path": "person/5",
+      "id": 5
+    }
+  ],
+  "lock": {
+    "line": "Friends owe you",
+    "next": "Next: Priya",
+    "hideAmounts": true
+  }
+}

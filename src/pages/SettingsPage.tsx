@@ -134,6 +134,22 @@ export function SettingsPage() {
           />
         </section>
 
+        {isNativePlatform() && (
+          <section className="card">
+            <div className="section-title">Widgets</div>
+            <Switch
+              label="Amounts on the Lock Screen"
+              hint="Off, it says who but not how much"
+              on={settings?.lockAmounts ?? false}
+              onChange={(lockAmounts) => updateSettings({ lockAmounts })}
+            />
+            <p className="hint" style={{ marginTop: 10 }}>
+              To add one, hold down an empty spot on your Home Screen, tap Edit, then Add Widget.
+              They wear your colors.
+            </p>
+          </section>
+        )}
+
         {settings && <AboutYouCard settings={settings} />}
 
         <section className="card">

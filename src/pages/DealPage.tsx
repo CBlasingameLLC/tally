@@ -1,3 +1,4 @@
+import { useLiveQuery } from "dexie-react-hooks";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { DealTermsForm } from "../components/DealTermsForm";
@@ -5,13 +6,15 @@ import { Header } from "../components/Header";
 import { Hero, toneClass } from "../components/Hero";
 import { Modal } from "../components/Modal";
 import { Offer } from "../components/Offer";
-import { ShareSheet } from "../components/ShareSheet";
+import { DealSheet } from "../components/TellSheets";
 import type { Deal } from "../db/models";
 import {
   acceptDeal,
+  canUndoDeal,
   counterDeal,
   declineDeal,
   deleteDeal,
+  undoDeal,
   useDeal,
 } from "../features/deals/api";
 import { usePerson } from "../features/people/api";
@@ -22,28 +25,11 @@ import {
   describeExtras,
   describeTerms,
   isInChat,
-  outgoingDealMessage,
 } from "../lib/deal";
 import { formatMoneyBrief } from "../lib/format";
 import { Art } from "../components/Art";
 import { feel } from "../lib/feel";
-
-/** The text that goes above the link, depending on where things stand. */
-function outgoingText(deal: Deal, name: string): string {
-  const terms = currentTerms(deal);
-  const summary = describeTerms(terms).join(", ");
-  if (deal.status === "agreed") return `Deal, ${name}! 🤝 ${summary}. Tap to put it on your tab:`;
-  if (deal.status === "declined") return `Gonna pass on this one, ${name}:`;
-  const what = terms.description ? ` for ${terms.description}` : "";
-  if (deal.rounds.length > 1) return `Counteroffer, ${name}: ${summary}${what}. Deal?`;
-  if (terms.startDate !== undefined) {
-    const whose = deal.iLend ? "you owe me" : "I owe you";
-    return `${name}, can we shake on what ${whose}${what}? ${summary}. Deal?`;
-  }
-  return deal.iLend
-    ? `${name}, I can spot you${what}: ${summary}. Deal?`
-    : `${name}, can you spot me${what}? ${summary}. Deal?`;
-}
+import { firstName } from "../lib/who";
 
 /** Every round so far, for when it's gone back and forth enough to lose track. */
 function History({ deal, name }: { deal: Deal; name: string }) {
@@ -74,11 +60,13 @@ export function DealPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [countering, setCountering] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const canUndo = useLiveQuery(async () => !!deal && canUndoDeal(deal), [deal]) ?? false;
   const sending = params.has("send");
   const setSending = (on: boolean) => setParams(on ? { send: "1" } : {}, { replace: true });
 
   if (!deal || !person) return null;
-  const name = person.name.split(/\s+/)[0];
+  const name = firstName(person.name);
   const canSend =
     deal.status === "theirMove" || (deal.status !== "myMove" && deal.closedBy === "me");
 
@@ -89,17 +77,26 @@ export function DealPage() {
     navigate("/", { replace: true });
   }
 
+  const undo = canUndo ? () => void undoDeal(deal.id!) : undefined;
   const over = deal.status === "agreed" || deal.status === "declined";
   return (
     <>
       {over ? (
-        <ClosedDeal deal={deal} name={name} onSend={() => setSending(true)} onDelete={remove} />
+        <ClosedDeal
+          deal={deal}
+          name={name}
+          onSend={() => setSending(true)}
+          onUndo={undo}
+          onDelete={remove}
+        />
       ) : (
         <Table
           deal={deal}
           name={name}
           onCounter={() => setCountering(true)}
+          onLeave={() => setLeaving(true)}
           onSend={() => setSending(true)}
+          onUndo={undo}
           onDelete={remove}
         />
       )}
@@ -117,17 +114,40 @@ export function DealPage() {
         </Modal>
       )}
       {sending && canSend && (
-        <ShareSheet
-          title={`Send to ${name}`}
-          hint={
-            deal.status === "theirMove"
-              ? `${name} can shake on it, counter, or walk away.`
-              : `Opening it updates ${name}'s copy.`
-          }
-          text={outgoingText(deal, name)}
-          message={(me) => outgoingDealMessage(deal, me)!}
-          onClose={() => setSending(false)}
-        />
+        <DealSheet deal={deal} person={person} onClose={() => setSending(false)} />
+      )}
+      {leaving && deal.status === "myMove" && (
+        <Modal title="Walk away?" onClose={() => setLeaving(false)}>
+          <div className="stack">
+            <p style={{ margin: 0 }}>
+              {name} hears "no deal" and nothing goes on either tab. Until you send it, you can
+              still change your mind.
+            </p>
+            <button
+              className="btn ink block"
+              data-feel="nope"
+              onClick={async () => {
+                await declineDeal(deal.id!);
+                setLeaving(false);
+                setSending(true);
+              }}
+            >
+              Walk away and tell {name}
+            </button>
+            <button
+              className="btn primary block"
+              onClick={() => {
+                setLeaving(false);
+                setCountering(true);
+              }}
+            >
+              Counter instead
+            </button>
+            <button className="btn block" data-feel="close" onClick={() => setLeaving(false)}>
+              Keep thinking
+            </button>
+          </div>
+        </Modal>
       )}
     </>
   );
@@ -138,13 +158,18 @@ function Table({
   deal,
   name,
   onCounter,
+  onLeave,
   onSend,
+  onUndo,
   onDelete,
 }: {
   deal: Deal;
   name: string;
   onCounter: () => void;
+  onLeave: () => void;
   onSend: () => void;
+  /** Take back a counter that hasn't gone out. */
+  onUndo?: () => void;
   onDelete: () => void;
 }) {
   const myMove = deal.status === "myMove";
@@ -159,7 +184,10 @@ function Table({
 
   return (
     <div className="app tone-them">
-      <Header title={myMove ? "Your move" : `Waiting on ${name}`} back />
+      <Header
+        title={myMove ? "Your move" : deal.untold ? "Not sent yet" : `Waiting on ${name}`}
+        back
+      />
       <main className="sides">
         <section className={`side them ${myMove ? "" : "dim"}`}>
           <div className="side-head">
@@ -172,7 +200,7 @@ function Table({
           {theirs.length > 0 ? (
             <Offer round={theirs[theirs.length - 1]} before={theirs[theirs.length - 2]} />
           ) : (
-            <p>Hasn't answered yet.</p>
+            <p>{deal.untold ? "Hasn't seen this yet." : "Hasn't answered yet."}</p>
           )}
         </section>
         <Art name="shake-dry" className="sides-shake" />
@@ -220,14 +248,7 @@ function Table({
                   <button className="btn paper" onClick={onCounter}>
                     Counter
                   </button>
-                  <button
-                    className="btn ink"
-                    data-feel="nope"
-                    onClick={async () => {
-                      await declineDeal(deal.id!);
-                      onSend();
-                    }}
-                  >
+                  <button className="btn ink" onClick={onLeave}>
                     Walk away
                   </button>
                 </div>
@@ -246,8 +267,13 @@ function Table({
                 ) : (
                   <>
                     <button className="btn primary big block" onClick={onSend}>
-                      Send it to {name}
+                      {deal.untold ? `Send it to ${name}` : `Send it to ${name} again`}
                     </button>
+                    {onUndo && (
+                      <button className="btn paper block" data-feel="trash" onClick={onUndo}>
+                        Take it back
+                      </button>
+                    )}
                     <p className="hint">
                       {name}'s answer comes back as a link. Open it here, or copy it and use + then
                       Open a link.
@@ -270,11 +296,13 @@ function ClosedDeal({
   deal,
   name,
   onSend,
+  onUndo,
   onDelete,
 }: {
   deal: Deal;
   name: string;
   onSend: () => void;
+  onUndo?: () => void;
   onDelete: () => void;
 }) {
   const terms = currentTerms(deal);
@@ -309,15 +337,25 @@ function ClosedDeal({
           </div>
         )}
         {deal.closedBy === "me" && !told && (
-          <button className={`btn block ${agreed ? "primary big" : ""}`} onClick={onSend}>
-            Let {name} know
+          <button className={`btn block ${deal.untold ? "primary big" : ""}`} onClick={onSend}>
+            {deal.untold ? `Tell ${name}` : `Tell ${name} again`}
           </button>
         )}
-        {deal.closedBy === "me" && agreed && (
+        {deal.closedBy === "me" && (deal.untold || agreed) && (
           <p className="hint">
-            It's on your tab. It lands on {name}'s when{" "}
-            {told ? "they tap your answer in Messages" : "you send this"}.
+            {deal.untold
+              ? agreed
+                ? `It's only on your tab. It lands on ${name}'s when you send this.`
+                : `${name} doesn't know yet. Their phone still says it's waiting on you.`
+              : `It's on your tab. It lands on ${name}'s when they tap ${
+                  told ? "your answer in Messages" : "what you sent"
+                }.`}
           </p>
+        )}
+        {onUndo && (
+          <button className="btn block" data-feel="trash" onClick={onUndo}>
+            Undo, I'm still thinking
+          </button>
         )}
         {agreed && deal.debtId !== undefined && (
           <Link className="btn block link-btn" to={`/debt/${deal.debtId}`}>

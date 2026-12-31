@@ -1,14 +1,16 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Header } from "../components/Header";
 import { Hero, toneClass, type Tone } from "../components/Hero";
+import { IsItThem } from "../components/IsItThem";
 import { PickItems, pickedNames } from "../components/PickItems";
 import { SenderPicker, useSenderChoice } from "../components/SenderPicker";
 import { ShareSheet } from "../components/ShareSheet";
 import { db } from "../db/db";
-import type { Debt, Payment } from "../db/models";
+import type { Debt, Payment, Person } from "../db/models";
 import { receiveDeal } from "../features/deals/api";
+import { linkSender } from "../features/identity";
 import {
   acceptPayment,
   findSharedDebt,
@@ -16,12 +18,12 @@ import {
   receiveClose,
   receivePaymentReply,
 } from "../features/payments/shared";
-import { usePerson } from "../features/people/api";
 import { useSettings } from "../features/settings";
 import { receivePicks } from "../features/splits/api";
+import { paymentTold } from "../features/untold";
 import { APP_NAME, APP_SCHEME } from "../lib/brand";
-import { isNativePlatform } from "../lib/platform";
-import { describeExtras, offerHeading } from "../lib/deal";
+import { isNativePlatform, visitorDevice } from "../lib/platform";
+import { currentTerms, describeExtras, offerHeading } from "../lib/deal";
 import { formatDate, formatMoney, formatMoneyBrief } from "../lib/format";
 import {
   decodeMessage,
@@ -29,8 +31,11 @@ import {
   type DealMessage,
   type PaymentMessage,
   type PicksMessage,
+  type Sender,
+  type ShareMessage,
   type SplitMessage,
 } from "../lib/messages";
+import { firstName, isFrom, sameFirstName } from "../lib/who";
 import { Art } from "../components/Art";
 import { feel } from "../lib/feel";
 
@@ -56,6 +61,14 @@ export function OpenPage() {
       </Notice>
     );
   }
+  return (
+    <FromThem message={message}>
+      <Opened message={message} />
+    </FromThem>
+  );
+}
+
+function Opened({ message }: { message: ShareMessage }) {
   switch (message.kind) {
     case "deal":
       return <OpenDeal message={message} />;
@@ -70,13 +83,84 @@ export function OpenPage() {
   }
 }
 
+/** What a message is about, if it's something I have going with one friend. */
+async function findOurs(message: ShareMessage) {
+  if (message.kind === "deal") {
+    const deal = await db.deals.where("uid").equals(message.dealUid).first();
+    const friend = deal && (await db.people.get(deal.personId));
+    if (!friend) return {};
+    const { amountCents, currency, description } = currentTerms(deal);
+    const what = `${formatMoneyBrief(amountCents, currency)}${description ? ` for ${description}` : ""}`;
+    const name = firstName(friend.name);
+    return {
+      friend,
+      path: `/deal/${deal.id}`,
+      isAnswer: deal.status === "theirMove",
+      about:
+        deal.rounds[deal.rounds.length - 1].by === "them"
+          ? `You and ${name} are working out ${what}.`
+          : deal.iLend
+            ? `You offered ${name} ${what}.`
+            : `You asked ${name} for ${what}.`,
+    };
+  }
+  if (message.kind === "payment" || message.kind === "close") {
+    const debt = await findSharedDebt(message.debtUid);
+    const friend = debt && (await db.people.get(debt.personId));
+    if (!friend) return {};
+    const name = firstName(friend.name);
+    const what = debt.description ? ` for ${debt.description}` : "";
+    return {
+      friend,
+      path: `/debt/${debt.id}`,
+      about: debt.direction === "iOwe" ? `You owe ${name}${what}.` : `${name} owes you${what}.`,
+    };
+  }
+  return {};
+}
+
+/** Links get tapped by whoever's in the chat. When this one is about something
+ *  I have going with a friend but comes from a phone that isn't theirs, that
+ *  gets settled before anything else is shown. */
+function FromThem({ message, children }: { message: ShareMessage; children: React.ReactNode }) {
+  const navigate = useNavigate();
+  const { code } = useParams();
+  const ours = useLiveQuery<
+    Partial<{ friend: Person; path: string; about: string; isAnswer: boolean }>
+  >(
+    () => findOurs(message),
+    [code],
+  );
+  if (!ours) return null;
+  const { friend } = ours;
+  if (!friend || isFrom(friend, message.from)) return children;
+  return (
+    <div className="app">
+      <Header title={APP_NAME} />
+      <main className="app-main">
+        <IsItThem
+          friend={friend.name}
+          from={message.from}
+          about={ours.about!}
+          isAnswer={ours.isAnswer ?? false}
+          onNo={() => navigate(ours.path!, { replace: true })}
+          onYes={() => linkSender(friend.id!, message.from)}
+        />
+      </main>
+    </div>
+  );
+}
+
 function Frame({
   title,
   tone,
+  answerable,
   children,
 }: {
   title: string;
   tone?: Tone;
+  /** There's something to do here, so say it can be done on this device. */
+  answerable?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -92,6 +176,7 @@ function Frame({
       <main className="app-main">
         {children}
         <OpenInApp />
+        {answerable && !isNativePlatform() && <OtherDevices />}
       </main>
     </div>
   );
@@ -100,11 +185,37 @@ function Frame({
 /** Links open in Safari even on a phone that has the app. This hands them over. */
 function OpenInApp() {
   const { code } = useParams();
-  if (isNativePlatform() || !/iPhone/.test(navigator.userAgent)) return null;
+  if (isNativePlatform() || visitorDevice() !== "iphone") return null;
   return (
     <a className="btn ghost" href={`${APP_SCHEME}://open/${code}`}>
       Have the {APP_NAME} app? Open it there
     </a>
+  );
+}
+
+// Only computers need it.
+const ScanToPhone = lazy(() => import("../components/ScanToPhone"));
+
+/** A code only holds so much, and a long receipt is easier to scan sent again. */
+const MAX_SCANNABLE = 1200;
+
+function OtherDevices() {
+  const device = visitorDevice();
+  if (device === "computer" && location.href.length <= MAX_SCANNABLE) {
+    return (
+      <Suspense>
+        <ScanToPhone />
+      </Suspense>
+    );
+  }
+  if (device !== "android") return null;
+  return (
+    <section className="card">
+      <b>On Android? You're fine here</b>
+      <p className="hint" style={{ margin: "4px 0 0" }}>
+        {APP_NAME} is an iPhone app for now. Everything you need to answer works on this page.
+      </p>
+    </section>
   );
 }
 
@@ -124,6 +235,7 @@ function Notice({ title, children }: { title: string; children?: React.ReactNode
 
 function OpenDeal({ message }: { message: DealMessage }) {
   const navigate = useNavigate();
+  const settings = useSettings();
   const sender = useSenderChoice(message.from);
   const [error, setError] = useState("");
   const { name } = message.from;
@@ -133,7 +245,7 @@ function OpenDeal({ message }: { message: DealMessage }) {
 
   async function open() {
     feel(message.action === "accept" ? "deal" : message.action === "decline" ? "nope" : "tap");
-    const received = await receiveDeal(message, await sender.resolve());
+    const received = await receiveDeal(message, sender.resolve);
     if (received.ok) {
       navigate(`/deal/${received.dealId}`, { replace: true });
     } else if (received.reason === "unknown") {
@@ -147,8 +259,13 @@ function OpenDeal({ message }: { message: DealMessage }) {
   const forWhat = terms.description ? ` for ${terms.description}` : "";
   const offer = message.action === "offer";
   const agreed = message.action === "accept";
+  // Unless this phone has already said it belongs to whoever it's for, say so.
+  const isFor =
+    offer && message.to && !(settings?.myName && sameFirstName(settings.myName, message.to))
+      ? message.to
+      : undefined;
   return (
-    <Frame title={APP_NAME} tone={offer ? "them" : agreed ? "go" : undefined}>
+    <Frame title={APP_NAME} tone={offer ? "them" : agreed ? "go" : undefined} answerable={offer}>
       <Hero
         over={
           offer
@@ -184,11 +301,18 @@ function OpenDeal({ message }: { message: DealMessage }) {
       {error && <p className="error">{error}</p>}
       <button className="btn primary big block" data-feel="none" onClick={open}>
         {message.action === "offer"
-          ? "Answer"
+          ? isFor
+            ? `Answer as ${isFor}`
+            : "Answer"
           : message.action === "accept"
             ? "Put it on the tab"
             : "OK"}
       </button>
+      {isFor && (
+        <p className="hint" style={{ textAlign: "center" }}>
+          Not {isFor}? Leave this one be, so it's still open for them.
+        </p>
+      )}
     </Frame>
   );
 }
@@ -198,17 +322,17 @@ function OpenDeal({ message }: { message: DealMessage }) {
 /** Look up the debt a link is about, and whether the sender is allowed to say
  *  this: only the person owed can confirm a payment or forgive the debt. */
 function useSharedDebt(debtUid: string, senderMustBeOwed: boolean) {
-  const result = useLiveQuery(
-    async () => ({ debt: await findSharedDebt(debtUid) }),
-    [debtUid],
-  );
-  const person = usePerson(result?.debt?.personId);
+  const result = useLiveQuery(async () => {
+    const debt = await findSharedDebt(debtUid);
+    return { debt, person: debt && (await db.people.get(debt.personId)) };
+  }, [debtUid]);
   const debt = result?.debt;
+  const { person } = result ?? {};
   return {
-    loading: result === undefined || (debt !== undefined && person === undefined),
-    debt:
-      debt && (debt.direction === "iOwe") === senderMustBeOwed ? debt : undefined,
-    name: person?.name.split(/\s+/)[0] ?? "",
+    loading: result === undefined,
+    debt: debt && (debt.direction === "iOwe") === senderMustBeOwed ? debt : undefined,
+    person,
+    name: person ? firstName(person.name) : "",
   };
 }
 
@@ -223,14 +347,14 @@ function MissingDebt({ from }: { from: string }) {
 
 function OpenPayment({ message }: { message: PaymentMessage }) {
   const iAmOwed = message.action === "sent";
-  const { loading, debt, name } = useSharedDebt(message.debtUid, !iAmOwed);
+  const { loading, debt, person, name } = useSharedDebt(message.debtUid, !iAmOwed);
   const amount = formatMoney(message.amountCents, message.currency);
   const navigate = useNavigate();
 
   if (loading) return null;
   if (!debt || debt.currency !== message.currency) return <MissingDebt from={message.from.name} />;
 
-  if (iAmOwed) return <ConfirmPayment message={message} debt={debt} name={name} />;
+  if (iAmOwed) return <ConfirmPayment message={message} debt={debt} person={person!} />;
 
   const received = message.action === "received";
   return (
@@ -259,12 +383,13 @@ function OpenPayment({ message }: { message: PaymentMessage }) {
 function ConfirmPayment({
   message,
   debt,
-  name,
+  person,
 }: {
   message: PaymentMessage;
   debt: Debt;
-  name: string;
+  person: Person;
 }) {
+  const name = firstName(person.name);
   const existing = useLiveQuery(
     () => db.payments.where("uid").equals(message.paymentUid).first(),
     [message.paymentUid],
@@ -282,7 +407,7 @@ function ConfirmPayment({
   };
 
   return (
-    <Frame title={APP_NAME} tone="me">
+    <Frame title={APP_NAME} tone="me" answerable>
       <Hero
         over={`${name} says they sent you`}
         net={amount}
@@ -341,7 +466,11 @@ function ConfirmPayment({
               ? `Got your ${amount}, thank you! 🙌`
               : `Hmm, I don't see the ${amount} yet. Can you double-check?`
           }
+          to={person}
           message={(me) => paymentMessage(debt, reply.payment, me, reply.action)}
+          onSent={() => {
+            if (reply.action === "received") void paymentTold(reply.payment.id!);
+          }}
           onClose={() => setReply(undefined)}
         />
       )}
@@ -389,7 +518,7 @@ function OpenSplit({ message }: { message: SplitMessage }) {
   const from = message.from.name;
 
   return (
-    <Frame title={message.title} tone="them">
+    <Frame title={message.title} tone="them" answerable>
       <PickItems
         message={message}
         myName={settings?.myName}
@@ -400,7 +529,7 @@ function OpenSplit({ message }: { message: SplitMessage }) {
           title={`Send to ${from}`}
           hint={`Opening it fills in your part of ${from}'s receipt.`}
           text={`My stuff from ${message.title}: ${pickedNames(message, picks.itemIds)}`}
-          message={(me): PicksMessage => ({
+          message={(me: Sender): PicksMessage => ({
             kind: "picks",
             splitUid: message.splitUid,
             from: me,

@@ -13,6 +13,13 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="%APP_NAME%" />
     <title>%APP_NAME%</title>
+    <!-- What Messages shows for a link, filled in from src/lib/linkCards.ts. -->
+    <meta property="og:site_name" content="%APP_NAME%" />
+    <meta property="og:title" content="%CARD_TITLE%" />
+    <meta property="og:image" content="%SITE%/cards/%CARD_NAME%.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
     <div id="root"><div class="opening"></div></div>

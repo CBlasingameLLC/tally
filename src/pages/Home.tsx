@@ -18,26 +18,18 @@ import { useSettings } from "../features/settings";
 import { createSplit, useDraftSplits } from "../features/splits/api";
 import { useTripParticipantNets, useTrips } from "../features/trips/api";
 import { estimateInBase } from "../lib/currency";
+import { tabAbout } from "../lib/board";
 import { APP_NAME } from "../lib/brand";
 import { currentTerms } from "../lib/deal";
 import { formatMoney, formatMoneyBrief } from "../lib/format";
 import { findEncoded } from "../lib/messages";
 import { describeDue } from "../lib/reminders";
-import { ME_ID, type Debt, type Favor, type Person, type Trip } from "../db/models";
+import { ME_ID, type Person, type Trip } from "../db/models";
 import { smooth } from "../lib/smooth";
 import { Art } from "../components/Art";
 import { SwipeRow } from "../components/SwipeRow";
 import { NudgeSheet } from "../components/NudgeSheet";
-
-/** What a person's tab is about, in a few words. */
-function tabDetail(debts: Debt[], favors: Favor[], even: boolean): string {
-  const about = debts
-    .filter((d) => d.status === "open" && d.description)
-    .map((d) => d.description!);
-  const owed = favors.filter((f) => f.doneAt === undefined).map((f) => f.what);
-  const parts = [...new Set([...about, ...owed])];
-  return parts.join(", ") || (even ? "Nothing between you" : "Your tab");
-}
+import { UntoldSection } from "../components/Untold";
 
 function PersonRow({ person }: { person: Person }) {
   const nets = usePersonNetCents(person.id);
@@ -53,7 +45,9 @@ function PersonRow({ person }: { person: Person }) {
     <TugBar
       to={`/person/${person.id}`}
       name={person.name}
-      detail={tabDetail(debts, favors, netCents === 0)}
+      detail={
+        tabAbout(debts, favors) || (netCents === 0 ? "Nothing between you" : "Your tab")
+      }
       netCents={netCents}
       even={netCents === 0}
       tag={
@@ -173,6 +167,8 @@ export function Home() {
           )}
           <Art name="shake" className="hero-art" />
         </Hero>
+
+        <UntoldSection />
 
         {people.length > 0 ? (
           <div className="list" ref={smooth}>
@@ -297,7 +293,7 @@ function OpenDeals({ people }: { people: Person[] }) {
   const deals = useOpenDeals();
   return (
     <>
-      {deals?.map((deal) => {
+      {deals?.filter((deal) => !deal.untold).map((deal) => {
         const terms = currentTerms(deal);
         const name = people.find((p) => p.id === deal.personId)?.name ?? "Someone";
         const amount = formatMoneyBrief(terms.amountCents, terms.currency);

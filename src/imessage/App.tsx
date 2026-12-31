@@ -11,6 +11,7 @@ import {
   knownDebts,
   knownPerson,
   MAX_CHAT_URL,
+  mixedUpWith,
   samePerson,
   type ChatDebt,
   type ChatPerson,
@@ -32,6 +33,7 @@ import { buildNudge, NUDGE_TONES, nudgeCount, type NudgeTone } from "../lib/nudg
 import { payLines } from "../lib/payLinks";
 import { shareLine } from "../lib/shareLink";
 import { newUid } from "../lib/uid";
+import { firstName, sameFirstName } from "../lib/who";
 import { bubbleWords, drawBubble } from "./bubble";
 import {
   host,
@@ -44,6 +46,7 @@ import {
 import { smooth } from "../lib/smooth";
 import { Segmented } from "../components/Segmented";
 import { Art } from "../components/Art";
+import { IsItThem } from "../components/IsItThem";
 
 /** Everything a screen can do, once the pieces are in place. */
 interface Chat {
@@ -91,7 +94,11 @@ export function ChatApp() {
 }
 
 function Conversation({ start }: { start: HostStart }) {
-  const [snapshot] = useState(() => parse<Snapshot>(start.snapshot, EMPTY_SNAPSHOT));
+  // Over the empty one, in case an older version of the app wrote it.
+  const [snapshot] = useState(() => ({
+    ...EMPTY_SNAPSHOT,
+    ...parse<Partial<Snapshot>>(start.snapshot, {}),
+  }));
   const [memory, setMemory] = useState(() => parse<ChatMemory>(start.memory, { people: {} }));
   const [waiting, setWaiting] = useState(() =>
     start.waiting.map((json) => parse<ChatEvent | null>(json, null)).filter((e) => e !== null),
@@ -101,6 +108,8 @@ function Conversation({ start }: { start: HostStart }) {
   const inTextField = useRef<ChatEvent[]>([]);
   const [error, setError] = useState("");
   const [left, setLeft] = useState(false);
+  /** Who I've said the open bubble is really from. */
+  const [vouched, setVouched] = useState<ChatPerson>();
 
   useEffect(() => {
     window.onSent = () => {
@@ -207,14 +216,14 @@ function Conversation({ start }: { start: HostStart }) {
   };
 
   function senderOf(m: ShareMessage): ChatPerson {
-    return knownPerson(m.from, snapshot) ?? person ?? { name: m.from.name };
+    return vouched ?? knownPerson(m.from, snapshot) ?? person ?? { name: m.from.name };
   }
 
   if (asking) {
     return (
       <AskName
         onName={(name) => {
-          const next = { uid: newUid(), name };
+          const next: Sender = { uid: newUid(), name, app: true };
           remember({ ...memory, me: next });
           setAsking(null);
           asking(next);
@@ -242,10 +251,30 @@ function Conversation({ start }: { start: HostStart }) {
   }
   const problem = error && <p className="error">{error}</p>;
   if (message) {
+    const mine = message.from.uid === me?.uid;
+    const friend = mine ? undefined : mixedUpWith(message, senderOf(message), snapshot, waiting);
+    if (friend) {
+      return (
+        <Screen>
+          <IsItThem
+            friend={friend.name}
+            from={message.from}
+            about={
+              message.kind === "deal"
+                ? `Your offer was for ${friend.name}.`
+                : `This tab is with ${friend.name}.`
+            }
+            isAnswer={message.kind === "deal"}
+            onNo={() => setLeft(true)}
+            onYes={() => setVouched(friend)}
+          />
+        </Screen>
+      );
+    }
     return (
       <Received
         message={message}
-        mine={message.from.uid === me?.uid}
+        mine={mine}
         from={senderOf(message)}
         chat={chat}
         problem={problem}
@@ -499,6 +528,7 @@ function MakeOffer({
                 kind: "deal",
                 dealUid: newUid(),
                 from: me,
+                to: firstName(person.name).slice(0, 60),
                 action: "offer",
                 round: 1,
                 senderLends: iLend,
@@ -778,6 +808,9 @@ function TheirOffer({ message, from, chat, problem }: ReceivedProps<DealMessage>
           {terms.description && <span>{terms.description}</span>}
         </div>
         <Offer round={{ terms, note: message.note }} />
+        {chat.group && message.to && !sameFirstName(chat.snapshot.me?.name ?? "", message.to) && (
+          <p className="hint">This one's for {message.to}. Not you? Leave it be.</p>
+        )}
       </section>
       <button className="btn primary big block" onClick={() => answer({})}>
         Shake on it

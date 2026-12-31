@@ -12,6 +12,7 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { DealPage } from "./pages/DealPage";
 import { NewDealPage } from "./pages/NewDealPage";
 import { OpenPage } from "./pages/OpenPage";
+import { ScanPage } from "./pages/ScanPage";
 import { SplitPage } from "./pages/SplitPage";
 import { Modal } from "./components/Modal";
 import { APP_NAME } from "./lib/brand";
@@ -98,6 +99,7 @@ export default function App() {
         <Route path="/deal/new" element={<NewDealPage />} />
         <Route path="/deal/:id" element={<DealPage />} />
         <Route path="/split/:id" element={<SplitPage />} />
+        <Route path="/scan" element={<ScanPage />} />
         <Route path="/open/:code" element={<OpenPage />} />
       </Pages>
 

@@ -1,9 +1,11 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../../db/db";
 import type { Deal, DealTerms, Debt } from "../../db/models";
-import { currentTerms, receiveDealMessage, recordSentMessage } from "../../lib/deal";
+import { currentTerms, receiveDealMessage, recordSentMessage, takeBack } from "../../lib/deal";
 import type { DealMessage } from "../../lib/messages";
 import { newUid } from "../../lib/uid";
+import { isFrom } from "../../lib/who";
+import { deleteDebts } from "../debts/api";
 import { linkSender } from "../identity";
 import { addReminder, syncNativeReminders } from "../reminders/api";
 
@@ -72,6 +74,7 @@ export async function startDeal(input: {
     rounds: [
       { by: "me", terms: cleanTerms(input.terms), note: cleanNote(input.note), at: now },
     ],
+    untold: true,
     createdAt: now,
     updatedAt: now,
   });
@@ -114,6 +117,7 @@ export async function counterDeal(id: number, terms: DealTerms, note?: string): 
         ...deal.rounds,
         { by: "me", terms: cleanTerms(terms), note: cleanNote(note), at: now },
       ],
+      untold: true,
       updatedAt: now,
     });
   });
@@ -181,7 +185,12 @@ export async function acceptDeal(id: number): Promise<void> {
   const debtId = await db.transaction("rw", db.deals, db.debts, db.favors, async () => {
     const deal = await db.deals.get(id);
     if (deal?.status !== "myMove") return undefined;
-    return closeAsAgreed(deal, { status: "agreed", closedBy: "me", closedAt: Date.now() });
+    return closeAsAgreed(deal, {
+      status: "agreed",
+      closedBy: "me",
+      closedAt: Date.now(),
+      untold: true,
+    });
   });
   if (debtId !== undefined) await remindAboutDueDate(debtId);
 }
@@ -195,9 +204,46 @@ export async function declineDeal(id: number): Promise<void> {
       status: "declined",
       closedBy: "me",
       closedAt: now,
+      untold: true,
       updatedAt: now,
     });
   });
+}
+
+/** My last move is on its way to them. `inChat` names it when it went out as a
+ *  bubble. */
+export async function dealTold(id: number, inChat?: string): Promise<void> {
+  await db.deals.update(id, { untold: undefined, ...(inChat && { chatMove: inChat }) });
+}
+
+/** Whether `undoDeal` would work: it hasn't been sent, and undoing it wouldn't
+ *  lose anything written down since. */
+export async function canUndoDeal(deal: Deal): Promise<boolean> {
+  if (!deal.untold || !takeBack(deal)) return false;
+  if (deal.status !== "agreed") return true;
+  const debt = await db.debts.get(deal.debtId!);
+  // A debt that was already there took on the agreed terms; the old ones are gone.
+  return (
+    debt !== undefined &&
+    debt.createdAt >= deal.closedAt! &&
+    debt.status === "open" &&
+    (await db.payments.where("debtId").equals(debt.id!).count()) === 0
+  );
+}
+
+/** Take back an answer or a counter nobody has been told about. */
+export async function undoDeal(id: number): Promise<void> {
+  const deal = await db.deals.get(id);
+  if (!deal || !(await canUndoDeal(deal))) return;
+  const made = deal.status === "agreed" ? deal.debtId : undefined;
+  await db.deals.update(id, {
+    ...takeBack(deal),
+    untold: undefined,
+    ...(made !== undefined && { debtId: undefined }),
+    updatedAt: Date.now(),
+  });
+  // Only now that the deal has let go of it, or it would go too.
+  if (made !== undefined) await deleteDebts([made]);
 }
 
 /** Forget a negotiation. The debt it was about or became, if any, stays. */
@@ -207,14 +253,25 @@ export async function deleteDeal(id: number): Promise<void> {
 
 export type ReceivedDeal =
   | { ok: true; dealId: number }
-  | { ok: false; reason: "mismatch" | "unknown" };
+  /** "stranger": this deal is with someone else. Nothing changed; if it really
+   *  is them, say so with `linkSender` and try again. */
+  | { ok: false; reason: "mismatch" | "unknown" | "stranger" };
 
-/** Apply a deal link from someone. `personId` is who it came from; it only
- *  matters the first time, when the deal is new here. */
+/** Apply a deal link from someone. `who` says who that is, and is only asked
+ *  when the deal is new here: after that, it's whoever the deal is with. */
 export async function receiveDeal(
   message: DealMessage,
-  personId: number,
+  who: number | (() => Promise<number>),
 ): Promise<ReceivedDeal> {
+  const existing = await db.deals.where("uid").equals(message.dealUid).first();
+  if (!existing && message.action !== "offer") return { ok: false, reason: "unknown" };
+  let personId = existing?.personId;
+  if (personId !== undefined) {
+    const person = await db.people.get(personId);
+    if (!person || !isFrom(person, message.from)) return { ok: false, reason: "stranger" };
+  } else {
+    personId = typeof who === "number" ? who : await who();
+  }
   const received = await applyDealMessage(message, personId, receiveDealMessage);
   if (received.ok) await linkSender(personId, message.from);
   return received;
@@ -255,10 +312,12 @@ async function applyDealMessage(
         }
         case "updated": {
           const deal: Deal = { ...existing!, ...outcome.deal };
+          // They're talking about it, so they know; or I just said it in Messages.
+          const patch = { ...outcome.deal, untold: undefined };
           if (deal.status === "agreed") {
-            agreedDebtId = await closeAsAgreed(deal, outcome.deal);
+            agreedDebtId = await closeAsAgreed(deal, patch);
           } else {
-            await db.deals.update(deal.id!, { ...outcome.deal, updatedAt: Date.now() });
+            await db.deals.update(deal.id!, { ...patch, updatedAt: Date.now() });
           }
           return { ok: true, dealId: deal.id! };
         }

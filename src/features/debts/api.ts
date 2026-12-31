@@ -52,6 +52,7 @@ export async function setDebtStatus(
     status,
     forgivenAt: status === "forgiven" ? now : undefined,
     settledAt: status === "settled" ? now : undefined,
+    untold: undefined,
   });
   // A forgiven debt has nothing left to remind about. A settled one keeps its
   // reminders (silenced while it's closed) in case it's reopened.
@@ -66,6 +67,16 @@ export async function setDebtStatus(
       });
   } else {
     await syncNativeReminders(id);
+  }
+}
+
+/** Close (or reopen) a debt myself. When it's one we both agreed to and I'm the
+ *  one owed, the other person has to hear about it too. */
+export async function closeDebt(id: number, status: Debt["status"]): Promise<void> {
+  await setDebtStatus(id, status);
+  const debt = await db.debts.get(id);
+  if (debt?.uid && debt.direction === "owedToMe" && status !== "open") {
+    await db.debts.update(id, { untold: true });
   }
 }
 

@@ -6,6 +6,8 @@
 // no native dependency. Native-only features (camera OCR, local notifications)
 // check these helpers and fall back gracefully on the web.
 
+import type { ShareMessage } from "./messages";
+
 interface CapacitorGlobal {
   isNativePlatform?: () => boolean;
   getPlatform?: () => string;
@@ -86,6 +88,16 @@ export async function requestPersistentStorage(): Promise<void> {
   }
 }
 
+/** What kind of device a visitor to the website is holding. */
+export function visitorDevice(): "iphone" | "android" | "computer" {
+  const agent = navigator.userAgent;
+  if (/iPhone|iPod/.test(agent)) return "iphone";
+  if (/Android/.test(agent)) return "android";
+  // An iPad calls itself a Mac. It can't run the app either, so it's in the
+  // same boat: scan the code with your phone.
+  return "computer";
+}
+
 export type ShareResult = "shared" | "copied" | "cancelled" | "failed";
 
 /** Copy text to the clipboard. Resolves to whether it worked. */
@@ -101,7 +113,10 @@ export async function copyText(text: string): Promise<boolean> {
 /** What the iPhone app adds. Registered by features/native.ts; never set on
  *  the web, where each has a fallback. */
 export interface NativeExtras {
-  shareText(text: string): Promise<boolean>;
+  shareText(text: string, url?: string): Promise<boolean>;
+  /** Open Messages right here with a bubble ready to send. Resolves to whether
+   *  they sent it. `to` is a phone number, if we know it. */
+  sendBubble(message: ShareMessage, to?: string): Promise<boolean>;
   shareFile(name: string, contents: string): Promise<void>;
   /** The system document camera. Resolves to nothing if they back out. */
   scanReceipt(): Promise<Blob | undefined>;
@@ -136,22 +151,24 @@ export function canShare(): boolean {
 }
 
 /** Open the system share sheet with some text, or copy it where there isn't
- *  one. The user picks who it goes to and sends it themselves. */
-export async function shareText(text: string): Promise<ShareResult> {
+ *  one. The user picks who it goes to and sends it themselves. A link goes
+ *  separately, which is what makes Messages show its picture instead. */
+export async function shareText(text: string, url?: string): Promise<ShareResult> {
+  const whole = url ? `${text}\n${url}` : text;
   if (extras) {
     try {
-      return (await extras.shareText(text)) ? "shared" : "cancelled";
+      return (await extras.shareText(text, url)) ? "shared" : "cancelled";
     } catch {
-      return (await copyText(text)) ? "copied" : "failed";
+      return (await copyText(whole)) ? "copied" : "failed";
     }
   }
   if (canShare()) {
     try {
-      await navigator.share({ text });
+      await navigator.share({ text, url });
       return "shared";
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return "cancelled";
     }
   }
-  return (await copyText(text)) ? "copied" : "failed";
+  return (await copyText(whole)) ? "copied" : "failed";
 }

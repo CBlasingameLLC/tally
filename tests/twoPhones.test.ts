@@ -9,13 +9,17 @@ import { ME_ID } from "../src/db/models";
 import { personNets } from "../src/features/balances";
 import {
   acceptDeal,
+  canUndoDeal,
   counterDeal,
+  dealTold,
+  declineDeal,
   proposeDebt,
   receiveDeal,
   startDeal,
+  undoDeal,
 } from "../src/features/deals/api";
-import { addDebt, setDebtStatus } from "../src/features/debts/api";
-import { findSender, saveMyName } from "../src/features/identity";
+import { addDebt, closeDebt, setDebtStatus } from "../src/features/debts/api";
+import { findSender, linkSender, saveMyName } from "../src/features/identity";
 import { addPayment } from "../src/features/payments/api";
 import {
   acceptPayment,
@@ -206,6 +210,159 @@ describe("a deal", () => {
     const theirs = await sam.use(netWithFriend);
     expect(mine[0].netCents).toBeGreaterThan(100_000);
     expect(theirs[0].netCents).toBe(-mine[0].netCents);
+  });
+});
+
+/** Cayl offers Sam $60 and sends it to a group chat. */
+async function offerInAGroup() {
+  return cayl.use(async () => {
+    const id = await startDeal({
+      personId: await addPerson("Sam Ortiz"),
+      iLend: true,
+      terms: { amountCents: 6_000, currency: "USD", interestType: "none" },
+    });
+    return outgoingDealMessage((await db.deals.get(id))!, cayl.me, "Sam Ortiz")!;
+  });
+}
+async function answers(phone: Phone, offer: DealMessage, how: (id: number) => Promise<void>) {
+  return phone.use(async () => {
+    const received = await receiveDeal(text(offer), () => addPerson("Cayl"));
+    if (!received.ok) throw new Error(received.reason);
+    await how(received.dealId);
+    return outgoingDealMessage((await db.deals.get(received.dealId))!, phone.me)!;
+  });
+}
+
+describe("an answer from the wrong person", () => {
+  const status = async () => (await db.deals.toArray())[0].status;
+
+  it("says who an offer is for, by first name", async () => {
+    expect(text(await offerInAGroup()).to).toBe("Sam");
+  });
+
+  for (const how of [acceptDeal, declineDeal]) {
+    it(`changes nothing and leaves the offer open (${how.name})`, async () => {
+      const jordan = new Phone("Jordan");
+      await jordan.setUp();
+      const offer = await offerInAGroup();
+      const wrong = await answers(jordan, offer, how);
+      const right = await answers(sam, offer, acceptDeal);
+      await cayl.use(async () => {
+        const stranger = await receiveDeal(text(wrong), () => addPerson("Jordan"));
+        expect(stranger).toEqual({ ok: false, reason: "stranger" });
+        expect(await db.people.count()).toBe(1);
+        expect(await db.debts.count()).toBe(0);
+        expect(await status()).toBe("theirMove");
+        // Sam's own answer still works.
+        expect((await receiveDeal(text(right), await friend())).ok).toBe(true);
+        expect(await status()).toBe("agreed");
+        expect(await findSender(sam.me)).toMatchObject({ name: "Sam Ortiz" });
+      });
+    });
+  }
+
+  it("counts once I say it really is them, on a new phone too", async () => {
+    const samuel = new Phone("Samuel");
+    await samuel.setUp();
+    const yes = await answers(samuel, await offerInAGroup(), acceptDeal);
+    await cayl.use(async () => {
+      expect((await receiveDeal(text(yes), await friend())).ok).toBe(false);
+      await linkSender(await friend(), yes.from);
+      expect((await receiveDeal(text(yes), await friend())).ok).toBe(true);
+    });
+  });
+});
+
+describe("a move that hasn't been sent", () => {
+  const first = async () => (await db.deals.toArray())[0];
+
+  it("can be taken back, whatever it was", async () => {
+    const offer = await offerInAGroup();
+    await sam.use(async () => {
+      const received = await receiveDeal(text(offer), await addPerson("Cayl"));
+      if (!received.ok) throw new Error(received.reason);
+      const id = received.dealId;
+      const before = await first();
+      const terms = { amountCents: 1_000, currency: "USD", interestType: "none" as const, perk: "coffee" };
+      for (const move of [declineDeal, acceptDeal, (i: number) => counterDeal(i, terms)]) {
+        await move(id);
+        expect((await first()).untold).toBe(true);
+        await undoDeal(id);
+        expect(await first()).toEqual({ ...before, updatedAt: expect.any(Number) });
+      }
+      expect(await db.debts.count()).toBe(0);
+      expect(await db.favors.count()).toBe(0);
+    });
+  });
+
+  it("can't be taken back once it's sent, or once there's a payment on it", async () => {
+    const offer = await offerInAGroup();
+    await sam.use(async () => {
+      const received = await receiveDeal(text(offer), await addPerson("Cayl"));
+      if (!received.ok) throw new Error(received.reason);
+      await acceptDeal(received.dealId);
+      const debt = (await db.debts.toArray())[0];
+      const paid = await addPayment(debt.id!, 100, Date.now());
+      expect(await canUndoDeal(await first())).toBe(false);
+      await db.payments.delete(paid);
+      expect(await canUndoDeal(await first())).toBe(true);
+      await dealTold(received.dealId);
+      await undoDeal(received.dealId);
+      expect((await first()).status).toBe("agreed");
+      expect(await db.debts.count()).toBe(1);
+    });
+  });
+
+  it("never throws away a debt that was there before the deal", async () => {
+    await sam.use(async () => {
+      const id = await addDebt({
+        personId: await addPerson("Cayl"),
+        direction: "iOwe",
+        principalCents: 5_000,
+        currency: "USD",
+        openedAt: Date.now() - 9 * DAY,
+        interestType: "none",
+      });
+      const dealId = await proposeDebt((await db.debts.get(id))!);
+      const { uid } = await first();
+      await receiveDeal(
+        {
+          kind: "deal",
+          dealUid: uid,
+          from: cayl.me,
+          action: "offer",
+          round: 2,
+          senderLends: true,
+          terms: { amountCents: 4_000, currency: "USD", interestType: "none" },
+          at: Date.now(),
+        },
+        await friend(),
+      );
+      // Cayl clearly got it.
+      expect((await first()).untold).toBeUndefined();
+      await new Promise((r) => setTimeout(r, 2));
+      await acceptDeal(dealId);
+      expect(await canUndoDeal(await first())).toBe(false);
+    });
+  });
+
+  it("covers payments and closing a debt, until word gets out", async () => {
+    await makeDeal();
+    await cayl.use(async () => {
+      const debt = (await db.debts.toArray())[0];
+      await addSharedPayment(debt, 1_000, Date.now());
+      expect((await db.payments.toArray())[0].untold).toBe(true);
+      await closeDebt(debt.id!, "forgiven");
+      expect((await db.debts.get(debt.id!))!.untold).toBe(true);
+      await closeDebt(debt.id!, "open");
+      expect((await db.debts.get(debt.id!))!.untold).toBeUndefined();
+    });
+    // The one who owes has nothing to announce by marking it settled here.
+    await sam.use(async () => {
+      const debt = (await db.debts.toArray())[0];
+      await closeDebt(debt.id!, "settled");
+      expect((await db.debts.get(debt.id!))!.untold).toBeUndefined();
+    });
   });
 });
 

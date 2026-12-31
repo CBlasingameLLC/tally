@@ -16,12 +16,16 @@ import { MAX_ANNUAL_RATE } from "./format";
 export interface Sender {
   uid: string;
   name: string;
+  /** Sent from the iPhone app, where bubbles open. */
+  app?: true;
 }
 
 export interface DealMessage {
   kind: "deal";
   dealUid: string;
   from: Sender;
+  /** First name of who it's meant for, since anyone can open a link. */
+  to?: string;
   action: "offer" | "accept" | "decline";
   /** How many offers have been made, counting this one. */
   round: number;
@@ -87,7 +91,9 @@ export type ShareMessage =
   | SplitMessage
   | PicksMessage;
 
-const PREFIX = "tab1-";
+const PREFIX = "tab2-";
+/** Before SHORTHAND. Links like this are still out there. */
+const FIRST_PREFIX = "tab1-";
 const MAX_CENTS = 100_000_000; // $1M — far beyond friends, short of overflow
 const MAX_ITEMS = 100;
 
@@ -106,20 +112,68 @@ function fromBase64Url(encoded: string): string {
   );
 }
 
+// The stretches of JSON every message repeats, each swapped for one control
+// character, which makes links less than half as long. JSON never contains a
+// raw control character, so nothing a person types can be mistaken for one.
+//
+// This is part of the format: both phones need the same list in the same order.
+// Add to the end, never edit.
+const SHORTHAND = [
+  '{"kind":"deal","dealUid":"',
+  '{"kind":"payment",',
+  '{"kind":"close",',
+  '{"kind":"split","splitUid":"',
+  '{"kind":"picks","splitUid":"',
+  '"from":{"uid":"',
+  '","name":"',
+  '","app":true},',
+  '"to":"',
+  '"action":"offer",',
+  '"action":"accept",',
+  '"action":"decline",',
+  '"round":',
+  '"senderLends":true,',
+  '"senderLends":false,',
+  '"terms":{"amountCents":',
+  ',"currency":"USD",',
+  '"description":"',
+  '"interestType":"none"',
+  '"interestType":"simple","interestRate":',
+  '"dueDate":',
+  '"perk":"',
+  '"startDate":',
+  '"note":"',
+  '"at":',
+  '"debtUid":"',
+  '"paymentUid":"',
+  '"date":',
+  '","amountCents":',
+  '},{"id":"',
+  '"taxCents":0,"tipCents":0,"discountCents":0,',
+];
+
+const shorten = (json: string) =>
+  SHORTHAND.reduce((s, long, i) => s.replaceAll(long, String.fromCharCode(i + 1)), json);
+
+const expand = (short: string) =>
+  short.replace(/[\x01-\x1f]/g, (c) => SHORTHAND[c.charCodeAt(0) - 1]);
+
 export function encodeMessage(message: ShareMessage): string {
-  return PREFIX + toBase64Url(JSON.stringify(message));
+  return PREFIX + toBase64Url(shorten(JSON.stringify(message)));
 }
 
 /** Find an encoded message in whatever was pasted: a bare code, a link, or a
  *  whole text message with a link in it. */
 export function findEncoded(text: string): string | undefined {
-  return text.match(/tab1-[A-Za-z0-9_-]{16,}/)?.[0];
+  return text.match(/tab[12]-[A-Za-z0-9_-]{16,}/)?.[0];
 }
 
 export function decodeMessage(encoded: string): ShareMessage | null {
-  if (!encoded.startsWith(PREFIX)) return null;
+  const short = encoded.startsWith(PREFIX);
+  if (!short && !encoded.startsWith(FIRST_PREFIX)) return null;
   try {
-    return readMessage(JSON.parse(fromBase64Url(encoded.slice(PREFIX.length))));
+    const text = fromBase64Url(encoded.slice(PREFIX.length));
+    return readMessage(JSON.parse(short ? expand(text) : text));
   } catch {
     return null;
   }
@@ -178,7 +232,11 @@ const readNote = (v: unknown) => readText(v, 280);
 
 function readSender(value: unknown): Sender {
   const raw = readObject(value);
-  return { uid: readUid(raw.uid), name: readText(raw.name, 60) };
+  return {
+    uid: readUid(raw.uid),
+    name: readText(raw.name, 60),
+    ...(raw.app === true && { app: true }),
+  };
 }
 
 function readTerms(value: unknown): DealTerms {
@@ -214,6 +272,7 @@ function readMessage(value: unknown): ShareMessage {
         kind: "deal",
         dealUid: readUid(raw.dealUid),
         from,
+        to: optional(raw.to, (v) => readText(v, 60)),
         action: readOneOf(raw.action, ["offer", "accept", "decline"] as const),
         round: readInt(raw.round, 1, 1000),
         senderLends: typeof raw.senderLends === "boolean" ? raw.senderLends : fail(),
