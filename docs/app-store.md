@@ -11,6 +11,7 @@ help pages on December 30, 2026.
 | App ID | `com.cblasingame.spitshake` | `APP_BUNDLE_ID` in `native/ios/App/Config.xcconfig` |
 | iMessage extension ID | `com.cblasingame.spitshake.messages` | Follows the app ID |
 | Widgets extension ID | `com.cblasingame.spitshake.widgets` | Follows the app ID |
+| Alerts extension ID | `com.cblasingame.spitshake.alerts` | Follows the app ID |
 | App Group | `group.com.cblasingame.spitshake` | Follows the app ID |
 | iCloud container | `iCloud.com.cblasingame.spitshake` | Follows the app ID. Can't be renamed or deleted once made |
 | In-app purchase ID | `com.cblasingame.spitshake.fullshake` | `UNLOCK_PRODUCT` in the same file, and `Unlock.storekit` |
@@ -30,9 +31,10 @@ the prefix before then, edit `APP_BUNDLE_ID`, `Unlock.storekit` and
 | `com.cblasingame.spitshake` | Yes, `group.com.cblasingame.spitshake` | Yes, with CloudKit, `iCloud.com.cblasingame.spitshake` | Yes | Yes (always on) |
 | `com.cblasingame.spitshake.messages` | Yes, the same group | No | No | Not needed |
 | `com.cblasingame.spitshake.widgets` | Yes, the same group | No | No | Not needed |
+| `com.cblasingame.spitshake.alerts` | Yes, the same group | Yes, with CloudKit, the same container | No | Not needed |
 
-iCloud and Push Notifications are for friends who connect. Nothing else, and no
-Associated Domains.
+iCloud and Push Notifications are for friends who connect and the groups they share.
+Nothing else, and no Associated Domains.
 
 ## 2. Register the identifiers
 
@@ -73,6 +75,11 @@ Groups only. Same group.
 **The widgets:** the same again with description `Spitshake Widgets` and bundle ID
 `com.cblasingame.spitshake.widgets`. App Groups only, same group.
 
+**The alerts:** once more with description `Spitshake Alerts` and bundle ID
+`com.cblasingame.spitshake.alerts`. This one takes App Groups **and** iCloud (with
+CloudKit support): same group, same container. No Push Notifications. It fills in
+what an alert from a shared group says before you see it.
+
 **Already registered the app?** Xcode adds the new pieces by itself. In Signing &
 Capabilities for **App**, look under iCloud: the container should be ticked. If it's
 red, click the refresh arrow under the list, then Try Again.
@@ -80,12 +87,12 @@ red, click the refresh arrow under the list, then Try Again.
 **Then on your iPhone:**
 
 1. Put your Team ID in `native/ios/App/Local.xcconfig`, as one line:
-   `DEVELOPMENT_TEAM = ` and the 10 characters. It signs all three pieces, and git
+   `DEVELOPMENT_TEAM = ` and the 10 characters. It signs all four pieces, and git
    ignores the file, so new code never undoes it.
 2. `npm --prefix native run sync`, then `npm --prefix native run open`. Click the
-   blue App project, then Signing & Capabilities. **App**, **MessagesExtension**
-   and **Widgets** should each show your team and the bundle IDs above. If there's
-   a red error, click Try Again.
+   blue App project, then Signing & Capabilities. **App**, **MessagesExtension**,
+   **Widgets** and **Alerts** should each show your team and the bundle IDs above.
+   If there's a red error, click Try Again.
 3. Plug in the iPhone, unlock it, tap Trust, and choose it at the top of Xcode.
 4. Turn on Developer Mode on the iPhone: Settings > Privacy & Security > Developer
    Mode. It restarts. The switch appears once Xcode has seen the phone.
@@ -164,7 +171,7 @@ and is defensible, since nothing swears, but a reviewer who disagrees sends it b
 The ones people get wrong here:
 
 - **User-generated content: No.** Apple means content broadly distributed to other
-  users. Everything here goes to one friend, who said yes first.
+  users. Everything here goes to one friend, or a group of them, who said yes first.
 - **Social media: No.** No feed.
 - **Gambling, simulated gambling, contests: No.** Haggling isn't a bet.
 - **Unrestricted web access: No.** Links open in Safari.
@@ -279,8 +286,12 @@ ON YOUR HOME SCREEN
 • One tap from the Lock Screen to scanning a receipt.
 • Amounts stay off the Lock Screen unless you say so.
 
-FOR ROOMMATES AND TRIPS
-• Groups keep track of who covered what, then settle up in as few payments as possible.
+ONE GROUP FOR THE WHOLE TRIP
+• Share a group and everyone adds what they covered: Ubers, meals, the Airbnb.
+• It reads like a group chat, with your part worked out under every expense.
+• When it's over, it says who pays whom, in as few payments as possible.
+
+FOR ROOMMATES
 • Rent and shared subscriptions can put themselves on the tab each month.
 • Reminders arrive even when the app is closed.
 
@@ -349,6 +360,9 @@ TO TRY IT ON ONE DEVICE
 CONNECTING TWO FRIENDS (OPTIONAL)
 This takes two iPhones signed in to different iCloud accounts, with iOS 18 or later on the one that starts. Add a friend by name, open their page, tap "Invite", and open the link on the second phone. From then on offers and payments arrive in the app with a notification. An invite works for one person, once. Nothing a friend sends changes the other person's tab until they accept it. There is no public content and no way to find strangers.
 
+SHARED GROUPS (OPTIONAL)
+Someone can share a group (a trip, a household) with friends they are connected to. It also goes through their own iCloud. Only the person who started it can let anyone in, each person has to accept, and anyone can leave. There is no way to find or join a group without being asked by a friend. Sharing one needs iOS 18 or later. Joining works on iOS 16.
+
 BLOCK AND REPORT
 Open a connected friend's page and tap "Connected" for Disconnect, Block and Report. Reports go to our support address.
 
@@ -378,18 +392,23 @@ the setup over. Until then connecting fails there with "iCloud didn't go for tha
    The one that sends the invite needs iOS 18 or later. The Simulator can be the
    second phone if you sign it in to another account in its Settings app.
 2. On the first, add the other person, open their page and tap **Invite**. Open the
-   link on the second and tap **Connect**. Send one offer each way. This is how
-   iCloud learns what a message looks like.
-3. Sign in to the [CloudKit Console](https://icloud.developer.apple.com), open
+   link on the second and tap **Connect**. Send one offer each way.
+3. On the first, start a group with that friend in it, tap **Share this group**, and
+   tap **I'm in** on the second. Add an expense on each phone, record a payment on one,
+   and tap **Got it** on the other. Steps 2 and 3 are how iCloud learns what each kind
+   of message looks like, so don't skip any of it.
+4. Sign in to the [CloudKit Console](https://icloud.developer.apple.com), open
    **CloudKit Database**, and choose `iCloud.com.cblasingame.spitshake` at the top.
-4. On the left, choose **Deploy Schema Changes**. It should list one new record type,
-   `Letter`, with the fields `code` and `line`. Click **Deploy**.
+5. On the left, choose **Deploy Schema Changes**. It should list three new record
+   types: `Letter` with the fields `code` and `line`, `Entry` with `code`, `line` and
+   `lines`, and `Fact` with `code`. If one is missing, go back to step 2 or 3. Click
+   **Deploy**.
 
 It copies the setup, never anyone's messages. What's been deployed can be added to
 later but not taken away.
 
 Friends you connected while running from Xcode show as disconnected in the TestFlight
-version. Connect them again there.
+version, and groups you shared stop being shared. Connect them again there.
 
 ## 11. Upload a build
 
@@ -421,6 +440,14 @@ The Full Shake is free. On two real phones:
 - [ ] Turn on airplane mode, record a payment, and check it says "doesn't know yet".
       Turn it off, open the app, and it should go
 - [ ] Block the friend, then have them send something
+- [ ] Share a group with two friends, one of them already connected and one not. The one
+      who isn't should get in by themselves once they connect
+- [ ] Have everyone add an expense. All the phones should show the same "To get even"
+- [ ] With the app closed, have a friend add an expense that includes you. The alert
+      should have the group's name, *your* name for the friend, and your part of it
+- [ ] Have them add one that doesn't include you. It should arrive without a sound
+- [ ] Pay somebody in the group. It should say it's waiting until they tap Got it
+- [ ] Leave the group on one phone. The others should say so, and nobody's numbers change
 - [ ] Walk away from an offer, close the sheet, then Undo it from the home screen
 - [ ] Add each widget, change something in the app, and see it follow. Flip the
       large one. Tap a name in it. Hold down the app's icon and try the sizes there
@@ -447,8 +474,8 @@ The Full Shake is free. On two real phones:
 | --- | --- |
 | It's a loan app (3.2.1) | It doesn't offer or broker loans. It records what two friends agreed. Point to the disclaimer and the 36% cap |
 | It should use in-app purchase for payments (3.1.1) | Friends repaying each other happens outside the app, in payment apps. The only thing sold is The Full Shake, through Apple |
-| It's a website in a wrapper (4.2) | Point to the iMessage extension, the document camera with on-device text recognition, widgets, iCloud sharing with notifications, haptics, stickers, and that it works offline |
-| It needs moderation (1.2) | People only hear from friends they invited, one at a time, and both have to say yes. Nothing is public. Disconnect, Block and Report are under Connected on a friend's page |
+| It's a website in a wrapper (4.2) | Point to the iMessage extension, the document camera with on-device text recognition, widgets, iCloud sharing between friends and groups with notifications, haptics, stickers, and that it works offline |
+| It needs moderation (1.2) | People only hear from friends who both said yes, and from groups a connected friend asked them into. Nothing is public. Disconnect, Block and Report are under Connected on a friend's page, and blocking also gets you out of any group you share |
 | They can't find the purchase (2.1) | Settings button, top right of the home screen > The Full Shake |
 
 ## After release
