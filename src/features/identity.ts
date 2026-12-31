@@ -3,6 +3,7 @@ import type { Person, Settings } from "../db/models";
 import type { Sender } from "../lib/messages";
 import { isNativePlatform } from "../lib/platform";
 import { newUid } from "../lib/uid";
+import { isFrom } from "../lib/who";
 
 /** Who I am in the links I send. Created the first time I share something. */
 export async function saveMyName(name: string): Promise<Sender> {
@@ -24,6 +25,14 @@ export function mySender({ myUid, myName }: Settings): Sender | undefined {
 /** The person a link came from, if they've sent one before. */
 export async function findSender(from: Sender): Promise<Person | undefined> {
   return db.people.where("remoteUid").equals(from.uid).first();
+}
+
+/** Whether a message can be taken as coming from this friend without asking.
+ *  Someone I already know as Gabe can't be Zoe by calling themselves Zoe. */
+export async function comesFrom(person: Person, from: Sender): Promise<boolean> {
+  if (!isFrom(person, from)) return false;
+  const known = await findSender(from);
+  return known === undefined || known.id === person.id;
 }
 
 /** Remember that a sender is this person, so their next link needs no asking. */

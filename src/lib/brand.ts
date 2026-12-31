@@ -11,3 +11,6 @@ export const UNLOCK_NAME = "The Full Shake";
  *  Information > Apple ID). Until it's here, the website doesn't mention the
  *  App Store, because there'd be nothing to send people to. */
 export const APP_STORE_ID: string | undefined = undefined;
+
+/** Where questions and reports go. The website says the same (a test checks). */
+export const SUPPORT_EMAIL = "spitshake@outlook.com";

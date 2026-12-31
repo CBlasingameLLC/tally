@@ -18,6 +18,10 @@ DEVELOPMENT_TEAM =
 // The folder the app, its iMessage extension and its widgets share.
 APP_GROUP = group.$(APP_BUNDLE_ID)
 
+// Where connected friends' inboxes live, in each person's own iCloud. Xcode
+// makes it the first time you sign the app. It can't be renamed or deleted.
+CLOUD_CONTAINER = iCloud.$(APP_BUNDLE_ID)
+
 // The one-time purchase. Has to match the product in App Store Connect, and
 // Unlock.storekit, which stands in for the store when you run from Xcode.
 UNLOCK_PRODUCT = $(APP_BUNDLE_ID).fullshake

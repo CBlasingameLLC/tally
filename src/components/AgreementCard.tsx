@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Debt, Payment, Person } from "../db/models";
 import { canProposeDebt, proposeDebt, useDealForDebt } from "../features/deals/api";
+import { isConnected } from "../features/mail";
 import { deletePayment, confirmPayment } from "../features/payments/api";
 import { formatDate, formatMoney } from "../lib/format";
 import { firstName } from "../lib/who";
@@ -25,7 +26,9 @@ export function AgreementCard({ debt, payments, person }: Props) {
   const waiting = payments.filter((p) => p.status !== undefined);
   const inTalks = deal?.status === "myMove" || deal?.status === "theirMove";
   const iAmOwed = debt.direction === "owedToMe";
-  const closedByMe = debt.uid !== undefined && iAmOwed && debt.status !== "open";
+  // A connected friend has heard already.
+  const closedByMe =
+    debt.uid !== undefined && iAmOwed && debt.status !== "open" && !isConnected(person);
 
   if (!debt.uid && !inTalks && !canProposeDebt(debt, payments.length)) return null;
 

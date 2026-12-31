@@ -5,8 +5,12 @@ import { Hero, toneClass } from "../components/Hero";
 import { Icon } from "../components/Icon";
 import { ReceiptCapture } from "../components/ReceiptCapture";
 import { ShareSheet } from "../components/ShareSheet";
+import { Switch } from "../components/Switch";
+import { db } from "../db/db";
 import { ME_ID, type Split } from "../db/models";
-import { addPerson } from "../features/people/api";
+import { proposeDebt } from "../features/deals/api";
+import { isConnected } from "../features/mail";
+import { addPerson, usePeople } from "../features/people/api";
 import { addReceipt, receiptObjectUrl, useReceiptForSplit } from "../features/receipts/api";
 import {
   deleteSplit,
@@ -28,11 +32,13 @@ import {
   formatDate,
   formatMoney,
   fromDateInputValue,
+  listNames,
   parseMoneyToCents,
   toDateInputValue,
 } from "../lib/format";
 import { shareBreakdown, splitProblem, splitShares, splitTotalCents } from "../lib/split";
 import { feel } from "../lib/feel";
+import { firstName } from "../lib/who";
 
 export function SplitPage() {
   const { id } = useParams();
@@ -115,6 +121,14 @@ function DraftSplit({ split, options }: { split: Split; options: ParticipantOpti
   const people = options.filter((o) => split.participantIds.includes(o.id));
   const friends = people.filter((p) => p.id !== ME_ID);
   const shares = splitShares(split);
+  const everyone = (usePeople() ?? []).filter((p) => split.participantIds.includes(p.id!));
+  /** Who hears about it right away once it's on the tab. */
+  const owes = everyone.filter(
+    (p) =>
+      isConnected(p) &&
+      (split.paidByParticipantId === ME_ID || split.paidByParticipantId === p.id),
+  );
+  const [tell, setTell] = useState(true);
   const money = (cents: number) => formatMoney(cents, split.currency);
 
   async function addFriend(e: React.FormEvent) {
@@ -150,6 +164,12 @@ function DraftSplit({ split, options }: { split: Split; options: ParticipantOpti
     try {
       await postSplit(id);
       feel("paid");
+      // Straight to the friends I'm connected with, for them to shake on.
+      if (tell) {
+        for (const debt of await db.debts.where("splitId").equals(id).toArray()) {
+          if (owes.some((p) => p.id === debt.personId)) await proposeDebt(debt);
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't add it to the tab.");
     }
@@ -343,6 +363,14 @@ function DraftSplit({ split, options }: { split: Split; options: ParticipantOpti
             Let friends pick their own
           </button>
         )}
+        {owes.length > 0 && (
+          <Switch
+            label={`Send it to ${listNames(owes.map((p) => firstName(p.name)))}`}
+            hint="It's official once they shake on it"
+            on={tell}
+            onChange={setTell}
+          />
+        )}
         <button className="btn primary block" disabled={problem !== null} onClick={post}>
           Put it on the tab
         </button>
@@ -357,6 +385,7 @@ function DraftSplit({ split, options }: { split: Split; options: ParticipantOpti
           title="Let friends pick"
           hint="They tap what they had, no app needed, and send their picks back to you."
           text={`What'd you have${split.title.trim() ? ` at ${split.title.trim()}` : ""}? Tap your stuff and send it back:`}
+          toAll={everyone}
           message={(me) => splitMessage(split, me, (pid) => participantLabel(pid, options))}
           onClose={() => setSharing(false)}
         />

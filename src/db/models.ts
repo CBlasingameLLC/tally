@@ -32,7 +32,33 @@ export interface Person {
   /** The last thing they sent came from the iPhone app, so a bubble will open
    *  for them. */
   hasApp?: boolean;
+  /** Being connected (features/mail.ts): what's sent goes straight to their
+   *  app. `inbox` is mine, where only they can write. `outbox` is theirs, where
+   *  I can; having one is what being connected means. */
+  inbox?: string;
+  outbox?: string;
+  connectedAt?: number;
+  /** The link in an invite nobody has taken yet. */
+  invite?: string;
+  /** Nothing from them is let in, by inbox or by link. */
+  blocked?: boolean;
+  /** When I last nudged them directly. Once a day is plenty. */
+  nudgedAt?: number;
   createdAt: number;
+}
+
+/** Something a connected friend sent, until I've seen to it. */
+export interface Mail {
+  id?: number;
+  /** What iCloud calls it, so the same one is never taken in twice. */
+  uid: string;
+  personId: number;
+  /** As it came: see lib/messages.ts. */
+  code: string;
+  /** Where it ended up, for news that only needs seeing. Without one, it's
+   *  waiting for me to do something about it. */
+  path?: string;
+  at: number;
 }
 
 export interface Debt {

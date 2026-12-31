@@ -291,7 +291,9 @@ button {
   font-size: 0.9rem;
   font-weight: 700;
 }
-a.hero-pills-link {
+.hero-pills-link {
+  border: 0;
+  font-family: inherit;
   background: var(--solid);
   color: #ffffff;
 }
@@ -1156,6 +1158,102 @@ a.btn.block {
 .who .stack {
   margin-top: auto;
   padding-top: 26px;
+}
+
+/* ---------- Connected friends ---------- */
+.connect h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+.connect p {
+  margin: 4px 0 14px;
+}
+.mail {
+  display: flex;
+  align-items: stretch;
+  background: var(--them);
+  color: var(--on-them);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.mail button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  transition: background-color 120ms ease-out;
+}
+.mail button:active {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.mail-open {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 14px 0 15px 18px;
+  display: grid;
+  gap: 2px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.mail-open b {
+  font-size: 1.1rem;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+.mail-close {
+  flex: none;
+  width: 50px;
+  display: grid;
+  place-items: center;
+}
+/* My last move, on its way to someone. Sits clear of Home's buttons. */
+.on-its-way {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + 92px);
+  z-index: 30;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: var(--solid);
+  color: #ffffff;
+  font-weight: 700;
+  animation: on-its-way 320ms var(--spring);
+}
+.on-its-way.gone {
+  display: none;
+}
+.on-its-way span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.on-its-way button {
+  align-self: stretch;
+  margin-right: -20px;
+  padding: 0 20px 0 10px;
+  border: 0;
+  background: none;
+  color: var(--go);
+  font: inherit;
+  font-weight: 900;
+}
+.on-its-way button:active {
+  opacity: 0.6;
+}
+@keyframes on-its-way {
+  from {
+    transform: translate(-50%, 24px);
+    opacity: 0;
+  }
 }
 
 /* ---------- The website, pointing at the app ---------- */

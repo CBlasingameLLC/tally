@@ -30,6 +30,14 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(#selector(writeSnapshot(_:))),
         CAPPluginMethod(#selector(readEvents(_:))),
         CAPPluginMethod(#selector(clearEvents(_:))),
+        CAPPluginMethod(#selector(openInbox(_:))),
+        CAPPluginMethod(#selector(joinInbox(_:))),
+        CAPPluginMethod(#selector(sendMail(_:))),
+        CAPPluginMethod(#selector(readMail(_:))),
+        CAPPluginMethod(#selector(clearMail(_:))),
+        CAPPluginMethod(#selector(closeInbox(_:))),
+        CAPPluginMethod(#selector(alertStatus(_:))),
+        CAPPluginMethod(#selector(askForAlerts(_:))),
         CAPPluginMethod(#selector(writeBoard(_:))),
         CAPPluginMethod(#selector(saveCopy(_:))),
         CAPPluginMethod(#selector(readCopy(_:))),
@@ -41,11 +49,12 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
     private var bubble: CAPPluginCall?
     private let speaker = Speaker()
 
-    /// Where a spitshake:// link pointed when it opened the app from scratch,
-    /// until the web code asks.
+    /// Where a spitshake:// link or an alert pointed when it opened the app from
+    /// scratch, until the web code asks.
     @MainActor static var opened: String?
 
     override func load() {
+        bridge?.notificationRouter.pushNotificationHandler = self
         Task { @MainActor in
             Shop.watch { [weak self] owned in
                 self?.bridge?.eval(js: "window.onUnlock && window.onUnlock(\(owned))")
@@ -307,6 +316,77 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
         call.resolve()
     }
 
+    // MARK: Connected friends (Mailbox.swift)
+
+    /// Runs something that may fail with words for the person.
+    private func answer(_ call: CAPPluginCall, _ work: @escaping () async throws -> JSObject) {
+        Task {
+            do {
+                call.resolve(try await work())
+            } catch {
+                call.reject(error.localizedDescription)
+            }
+        }
+    }
+
+    @objc func openInbox(_ call: CAPPluginCall) {
+        let inbox = call.getString("inbox") ?? "", name = call.getString("name") ?? ""
+        let invite = call.getBool("invite") ?? true
+        answer(call) { ["link": try await Mailbox.open(inbox, name: name, invite: invite).absoluteString] }
+    }
+
+    @objc func joinInbox(_ call: CAPPluginCall) {
+        guard let link = call.getString("link").flatMap(URL.init(string:)) else {
+            call.reject("That isn't an invite.")
+            return
+        }
+        answer(call) { ["outbox": try await Mailbox.join(link)] }
+    }
+
+    @objc func sendMail(_ call: CAPPluginCall) {
+        let outbox = call.getString("outbox") ?? "", code = call.getString("code") ?? "", line = call.getString("line") ?? ""
+        answer(call) { ["sent": try await Mailbox.send(to: outbox, code: code, line: line)] }
+    }
+
+    @objc func readMail(_ call: CAPPluginCall) {
+        let inboxes = (call.getArray("inboxes", JSObject.self) ?? []).compactMap { box -> (inbox: String, name: String)? in
+            guard let inbox = box["inbox"] as? String, let name = box["name"] as? String else { return nil }
+            return (inbox, name)
+        }
+        answer(call) {
+            let (letters, gone) = try await Mailbox.read(inboxes)
+            let mail: [JSObject] = letters.map { ["uid": $0.uid, "inbox": $0.inbox, "code": $0.code] }
+            return ["mail": mail, "gone": gone]
+        }
+    }
+
+    @objc func clearMail(_ call: CAPPluginCall) {
+        let inbox = call.getString("inbox") ?? "", uids = call.getArray("uids", String.self) ?? []
+        answer(call) {
+            try await Mailbox.clear(uids, from: inbox)
+            return [:]
+        }
+    }
+
+    @objc func closeInbox(_ call: CAPPluginCall) {
+        let inbox = call.getString("inbox"), outbox = call.getString("outbox")
+        answer(call) {
+            try await Mailbox.close(inbox: inbox, outbox: outbox)
+            return [:]
+        }
+    }
+
+    @objc func alertStatus(_ call: CAPPluginCall) {
+        answer(call) { ["alerts": await Mailbox.alerts()] }
+    }
+
+    @objc func askForAlerts(_ call: CAPPluginCall) {
+        answer(call) {
+            await Mailbox.askForAlerts()
+            return [:]
+        }
+    }
+
     // MARK: Widgets
 
     @objc func writeBoard(_ call: CAPPluginCall) {
@@ -341,6 +421,29 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
         } else {
             call.resolve()
         }
+    }
+}
+
+/// Alerts from connected friends. Capacitor passes these on.
+extension PhonePlugin: NotificationHandlerProtocol {
+    /// One came in while the app is open: show it, and take in what it's about.
+    func willPresent(notification: UNNotification) -> UNNotificationPresentationOptions {
+        bridge?.eval(js: "window.onMail && window.onMail()")
+        return [.banner, .sound]
+    }
+
+    func didReceive(response: UNNotificationResponse) {
+        guard let path = Self.path(for: response) else { return }
+        Task { @MainActor in
+            // From scratch, SceneDelegate has it already, and the page isn't there to tell.
+            guard Self.opened == nil else { return }
+            (self.bridge?.viewController as? MainViewController)?.open(path)
+        }
+    }
+
+    /// Where a tapped alert should lead. src/features/native.ts#goTo takes it from here.
+    static func path(for response: UNNotificationResponse) -> String? {
+        Mailbox.uid(in: response.notification).map { "mail/\($0)" }
     }
 }
 

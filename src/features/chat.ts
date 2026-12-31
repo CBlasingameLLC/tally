@@ -14,10 +14,9 @@ import {
   type ShareMessage,
 } from "../lib/messages";
 import { splitTotalCents } from "../lib/split";
-import { isFrom } from "../lib/who";
 import { personNets } from "./balances";
 import { dealTold, receiveDeal, recordSentDeal } from "./deals/api";
-import { findSender, linkSender, mySender } from "./identity";
+import { comesFrom, findSender, linkSender, mySender } from "./identity";
 import {
   acceptPayment,
   findSharedDebt,
@@ -109,7 +108,7 @@ async function isFromFriend(message: ShareMessage, who: ChatPerson): Promise<boo
     personId = (await findSharedDebt(message.debtUid))?.personId;
   }
   const friend: Person | undefined = personId === undefined ? undefined : await db.people.get(personId);
-  if (!friend || isFrom(friend, message.from)) return true;
+  if (!friend || (await comesFrom(friend, message.from))) return true;
   const { id, name } = friend;
   if (!samePerson(who, who.id === undefined ? { name } : { id, name })) return false;
   await linkSender(id!, message.from);
@@ -177,6 +176,9 @@ async function play(event: ChatEvent): Promise<boolean> {
       }
     case "split":
       return true;
+    default:
+      // These don't travel by bubble.
+      return false;
   }
 }
 

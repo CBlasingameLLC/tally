@@ -15,6 +15,7 @@ import { OpenPage } from "./pages/OpenPage";
 import { ScanPage } from "./pages/ScanPage";
 import { SplitPage } from "./pages/SplitPage";
 import { Modal } from "./components/Modal";
+import { OnItsWay } from "./components/OnItsWay";
 import { APP_NAME } from "./lib/brand";
 import { DISCLAIMER_TEXT } from "./components/Disclaimer";
 import {
@@ -102,6 +103,7 @@ export default function App() {
         <Route path="/scan" element={<ScanPage />} />
         <Route path="/open/:code" element={<OpenPage />} />
       </Pages>
+      <OnItsWay />
 
       {needsAck && (
         <Modal title={`Welcome to ${APP_NAME}`}>
@@ -110,7 +112,7 @@ export default function App() {
           </p>
           <p className="muted">
             Everything you enter stays on this device. The only things that leave
-            are the ones you send to a friend yourself.
+            are the ones you send to a friend.
           </p>
           <button
             className="btn primary block"

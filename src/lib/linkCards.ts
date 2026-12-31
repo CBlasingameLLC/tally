@@ -10,6 +10,7 @@ export const LINK_CARDS = {
   answer: { title: "You've got an answer", art: "hands" },
   tab: { title: "News about your tab", art: "hands" },
   receipt: { title: "Who had what?", art: "receipt" },
+  connect: { title: "You've got an invite", art: "hands" },
 } as const;
 
 export type LinkCard = keyof typeof LINK_CARDS;
@@ -20,7 +21,10 @@ export function linkCard(message: ShareMessage): LinkCard {
       return { offer: "offer", accept: "deal", decline: "answer" }[message.action] as LinkCard;
     case "payment":
     case "close":
+    case "nudge":
       return "tab";
+    case "friend":
+      return "connect";
     case "split":
     case "picks":
       return "receipt";

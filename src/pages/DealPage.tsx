@@ -17,6 +17,8 @@ import {
   undoDeal,
   useDeal,
 } from "../features/deals/api";
+import { useOnItsWay } from "../features/courier";
+import { isConnected } from "../features/mail";
 import { usePerson } from "../features/people/api";
 import {
   counterIdeas,
@@ -62,8 +64,14 @@ export function DealPage() {
   const [countering, setCountering] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const canUndo = useLiveQuery(async () => !!deal && canUndoDeal(deal), [deal]) ?? false;
-  const sending = params.has("send");
-  const setSending = (on: boolean) => setParams(on ? { send: "1" } : {}, { replace: true });
+  const straight = isConnected(person);
+  const onItsWay = useOnItsWay(
+    deal?.untold && person ? { kind: "deal", deal, person, canUndo } : undefined,
+  );
+  // "1" follows a move, which a connected friend gets without asking. "again"
+  // is asking.
+  const sending = params.get("send") === "again" || (params.has("send") && !straight);
+  const setSending = (send?: "1" | "again") => setParams(send ? { send } : {}, { replace: true });
 
   if (!deal || !person) return null;
   const name = firstName(person.name);
@@ -85,7 +93,9 @@ export function DealPage() {
         <ClosedDeal
           deal={deal}
           name={name}
-          onSend={() => setSending(true)}
+          straight={straight}
+          onItsWay={onItsWay}
+          onSend={() => setSending("again")}
           onUndo={undo}
           onDelete={remove}
         />
@@ -95,7 +105,10 @@ export function DealPage() {
           name={name}
           onCounter={() => setCountering(true)}
           onLeave={() => setLeaving(true)}
-          onSend={() => setSending(true)}
+          straight={straight}
+          onItsWay={onItsWay}
+          onCountered={() => setSending("1")}
+          onSend={() => setSending("again")}
           onUndo={undo}
           onDelete={remove}
         />
@@ -108,20 +121,22 @@ export function DealPage() {
             onSubmit={async (next, note) => {
               await counterDeal(deal.id!, next, note);
               setCountering(false);
-              setSending(true);
+              setSending("1");
             }}
           />
         </Modal>
       )}
       {sending && canSend && (
-        <DealSheet deal={deal} person={person} onClose={() => setSending(false)} />
+        <DealSheet deal={deal} person={person} onClose={() => setSending()} />
       )}
       {leaving && deal.status === "myMove" && (
         <Modal title="Walk away?" onClose={() => setLeaving(false)}>
           <div className="stack">
             <p style={{ margin: 0 }}>
-              {name} hears "no deal" and nothing goes on either tab. Until you send it, you can
-              still change your mind.
+              {name} hears "no deal" and nothing goes on either tab.{" "}
+              {straight
+                ? "You'll have a few seconds to change your mind."
+                : "Until you send it, you can still change your mind."}
             </p>
             <button
               className="btn ink block"
@@ -129,7 +144,7 @@ export function DealPage() {
               onClick={async () => {
                 await declineDeal(deal.id!);
                 setLeaving(false);
-                setSending(true);
+                setSending("1");
               }}
             >
               Walk away and tell {name}
@@ -157,7 +172,10 @@ export function DealPage() {
 function Table({
   deal,
   name,
+  straight,
+  onItsWay,
   onCounter,
+  onCountered,
   onLeave,
   onSend,
   onUndo,
@@ -165,7 +183,12 @@ function Table({
 }: {
   deal: Deal;
   name: string;
+  /** We're connected, so there's no sending to do and no link to wait for. */
+  straight: boolean;
+  onItsWay: boolean;
   onCounter: () => void;
+  /** A one-tap counter was made. */
+  onCountered: () => void;
   onLeave: () => void;
   onSend: () => void;
   /** Take back a counter that hasn't gone out. */
@@ -181,11 +204,12 @@ function Table({
   const theirs = deal.rounds.filter((r) => r.by === "them");
   const mine = deal.rounds.filter((r) => r.by === "me");
   const ideas = myMove ? counterIdeas(terms, deal.iLend) : [];
+  const unsent = deal.untold && !onItsWay;
 
   return (
     <div className="app tone-them">
       <Header
-        title={myMove ? "Your move" : deal.untold ? "Not sent yet" : `Waiting on ${name}`}
+        title={myMove ? "Your move" : unsent ? "Not sent yet" : `Waiting on ${name}`}
         back
       />
       <main className="sides">
@@ -200,7 +224,7 @@ function Table({
           {theirs.length > 0 ? (
             <Offer round={theirs[theirs.length - 1]} before={theirs[theirs.length - 2]} />
           ) : (
-            <p>{deal.untold ? "Hasn't seen this yet." : "Hasn't answered yet."}</p>
+            <p>{unsent ? "Hasn't seen this yet." : "Hasn't answered yet."}</p>
           )}
         </section>
         <Art name="shake-dry" className="sides-shake" />
@@ -224,7 +248,7 @@ function Table({
                   className="chip"
                   onClick={async () => {
                     await counterDeal(deal.id!, idea.terms);
-                    onSend();
+                    onCountered();
                   }}
                 >
                   {idea.label}
@@ -255,7 +279,13 @@ function Table({
               </>
             ) : (
               <>
-                {isInChat(deal) ? (
+                {onItsWay || (straight && !unsent) ? (
+                  <p className="hint">
+                    {onItsWay
+                      ? `It lands on ${name}'s phone in a moment.`
+                      : `It's on ${name}'s phone. You'll see the answer here.`}
+                  </p>
+                ) : isInChat(deal) ? (
                   <>
                     <p className="hint">
                       It's in your chat in Messages. When {name} answers, tap the bubble there.
@@ -267,17 +297,19 @@ function Table({
                 ) : (
                   <>
                     <button className="btn primary big block" onClick={onSend}>
-                      {deal.untold ? `Send it to ${name}` : `Send it to ${name} again`}
+                      {unsent ? `Send it to ${name}` : `Send it to ${name} again`}
                     </button>
                     {onUndo && (
                       <button className="btn paper block" data-feel="trash" onClick={onUndo}>
                         Take it back
                       </button>
                     )}
-                    <p className="hint">
-                      {name}'s answer comes back as a link. Open it here, or copy it and use + then
-                      Open a link.
-                    </p>
+                    {!straight && (
+                      <p className="hint">
+                        {name}'s answer comes back as a link. Open it here, or copy it and use +
+                        then Open a link.
+                      </p>
+                    )}
                   </>
                 )}
               </>
@@ -295,12 +327,16 @@ function Table({
 function ClosedDeal({
   deal,
   name,
+  straight,
+  onItsWay,
   onSend,
   onUndo,
   onDelete,
 }: {
   deal: Deal;
   name: string;
+  straight: boolean;
+  onItsWay: boolean;
   onSend: () => void;
   onUndo?: () => void;
   onDelete: () => void;
@@ -308,6 +344,7 @@ function ClosedDeal({
   const terms = currentTerms(deal);
   const agreed = deal.status === "agreed";
   const told = isInChat(deal);
+  const unsent = deal.untold && !onItsWay;
   const amount = formatMoneyBrief(terms.amountCents, terms.currency);
   return (
     <div className={toneClass(agreed ? "go" : undefined)}>
@@ -336,14 +373,23 @@ function ClosedDeal({
             <p>Nothing went on either tab.</p>
           </div>
         )}
-        {deal.closedBy === "me" && !told && (
-          <button className={`btn block ${deal.untold ? "primary big" : ""}`} onClick={onSend}>
-            {deal.untold ? `Tell ${name}` : `Tell ${name} again`}
+        {deal.closedBy === "me" && !told && (unsent || !straight) && (
+          <button className={`btn block ${unsent ? "primary big" : ""}`} onClick={onSend}>
+            {unsent ? `Tell ${name}` : `Tell ${name} again`}
           </button>
         )}
-        {deal.closedBy === "me" && (deal.untold || agreed) && (
+        {deal.closedBy === "me" && straight && !unsent && (
           <p className="hint">
-            {deal.untold
+            {onItsWay
+              ? `${name} hears about it in a moment.`
+              : agreed
+                ? `It's on your tab and on ${name}'s.`
+                : `${name} knows.`}
+          </p>
+        )}
+        {deal.closedBy === "me" && (unsent || (agreed && !straight)) && (
+          <p className="hint">
+            {unsent
               ? agreed
                 ? `It's only on your tab. It lands on ${name}'s when you send this.`
                 : `${name} doesn't know yet. Their phone still says it's waiting on you.`

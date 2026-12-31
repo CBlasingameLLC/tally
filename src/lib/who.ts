@@ -13,7 +13,8 @@ export const sameFirstName = (a: string, b: string) =>
   firstName(a).toLowerCase() === firstName(b).toLowerCase();
 
 /** False means ask: it's a stranger, or this friend on a phone they haven't
- *  used with us before. */
+ *  used with us before. Going by the name is only right for a phone nobody else
+ *  here is known by, which features/identity.ts#comesFrom checks too. */
 export function isFrom(person: Pick<Person, "name" | "remoteUid">, from: Sender): boolean {
   return person.remoteUid === undefined
     ? sameFirstName(person.name, from.name)

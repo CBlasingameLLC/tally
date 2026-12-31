@@ -17,6 +17,7 @@ import { AgreementCard } from "../components/AgreementCard";
 import { PaymentSheet } from "../components/TellSheets";
 import { NudgeSheet } from "../components/NudgeSheet";
 import { PaySheet } from "../components/PaySheet";
+import { isConnected } from "../features/mail";
 import { addSharedPayment } from "../features/payments/shared";
 import { usePerson } from "../features/people/api";
 import {
@@ -110,7 +111,7 @@ export function DebtPage() {
       return;
     }
     const id = await addSharedPayment(debt!, amountCents, date, note);
-    setTelling((await db.payments.get(id)) ?? null);
+    if (!isConnected(person!)) setTelling((await db.payments.get(id)) ?? null);
   }
 
   async function toggleSettled() {
@@ -288,10 +289,11 @@ export function DebtPage() {
       )}
       {nudging && (
         <NudgeSheet
-          name={person.name}
+          person={person}
           amountCents={outstanding}
           currency={currency}
           description={debt.description}
+          debtUid={debt.uid}
           onClose={() => setNudging(false)}
         />
       )}
