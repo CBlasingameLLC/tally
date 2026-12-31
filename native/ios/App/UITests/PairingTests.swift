@@ -4,7 +4,10 @@ import XCTest
 /// Starts an invite on a phone that isn't signed in to iCloud, which is as far
 /// as a Simulator goes: it proves the app can reach iCloud and says what's
 /// wrong in words. The rest takes two people's phones (docs/app-store.md).
-final class ConnectTests: XCTestCase {
+///
+/// Tests run in alphabetical order on one Simulator, and MessagesTests needs the
+/// app as it is on the first launch, so this has to come after it.
+final class PairingTests: XCTestCase {
     private let app = XCUIApplication()
 
     func testConnectingNeedsICloud() throws {
