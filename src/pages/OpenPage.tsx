@@ -6,11 +6,13 @@ import { Hero, toneClass, type Tone } from "../components/Hero";
 import { IsItThem } from "../components/IsItThem";
 import { PickItems, pickedNames } from "../components/PickItems";
 import { SenderPicker, useSenderChoice } from "../components/SenderPicker";
+import { NameForm } from "../components/NameForm";
 import { ShareSheet } from "../components/ShareSheet";
 import { db } from "../db/db";
 import type { Debt, Payment, Person } from "../db/models";
 import { receiveDeal } from "../features/deals/api";
-import { linkSender } from "../features/identity";
+import { comesFrom, findSender, linkSender, mySender } from "../features/identity";
+import { acceptInvite, canConnect, finishMail, isConnected } from "../features/mail";
 import {
   acceptPayment,
   findSharedDebt,
@@ -22,30 +24,37 @@ import { useSettings } from "../features/settings";
 import { receivePicks } from "../features/splits/api";
 import { paymentTold } from "../features/untold";
 import { APP_NAME, APP_SCHEME } from "../lib/brand";
-import { isNativePlatform, visitorDevice } from "../lib/platform";
+import { isNativePlatform, nativeExtras, visitorDevice } from "../lib/platform";
 import { currentTerms, describeExtras, offerHeading } from "../lib/deal";
 import { formatDate, formatMoney, formatMoneyBrief } from "../lib/format";
 import {
   decodeMessage,
   type CloseMessage,
   type DealMessage,
+  type FriendMessage,
+  type NudgeMessage,
   type PaymentMessage,
   type PicksMessage,
   type Sender,
   type ShareMessage,
   type SplitMessage,
 } from "../lib/messages";
-import { firstName, isFrom, sameFirstName } from "../lib/who";
+import { firstName, sameFirstName } from "../lib/who";
 import { Art } from "../components/Art";
 import { feel } from "../lib/feel";
+import { appStorePage } from "../lib/shareLink";
 
 /** Where every link lands. Shows what it is and changes nothing until tapped. */
 export function OpenPage() {
   const { code } = useParams();
   const message = useMemo(() => decodeMessage(code ?? ""), [code]);
   const settings = useSettings();
+  const from = useLiveQuery(
+    async () => ({ person: message ? await findSender(message.from) : undefined }),
+    [message],
+  );
 
-  if (!settings) return null;
+  if (!settings || !from) return null;
 
   if (!message) {
     return (
@@ -58,6 +67,13 @@ export function OpenPage() {
     return (
       <Notice title="This one's yours">
         You made this link. Send it to your friend so they can open it.
+      </Notice>
+    );
+  }
+  if (from.person?.blocked) {
+    return (
+      <Notice title={`You blocked ${firstName(from.person.name)}`}>
+        Nothing they send opens here. You can unblock them on their page.
       </Notice>
     );
   }
@@ -80,7 +96,18 @@ function Opened({ message }: { message: ShareMessage }) {
       return <OpenPayment message={message} />;
     case "close":
       return <OpenClose message={message} />;
+    case "friend":
+      return <OpenInvite message={message} />;
+    case "nudge":
+      return <OpenNudge message={message} />;
   }
+}
+
+/** For after I've done something about a message: if it came straight from a
+ *  connected friend, it's no longer waiting on Home. */
+function useDone() {
+  const { code } = useParams();
+  return () => finishMail(code!);
 }
 
 /** What a message is about, if it's something I have going with one friend. */
@@ -126,14 +153,14 @@ function FromThem({ message, children }: { message: ShareMessage; children: Reac
   const navigate = useNavigate();
   const { code } = useParams();
   const ours = useLiveQuery<
-    Partial<{ friend: Person; path: string; about: string; isAnswer: boolean }>
-  >(
-    () => findOurs(message),
-    [code],
-  );
+    Partial<{ friend: Person; path: string; about: string; isAnswer: boolean; sure: boolean }>
+  >(async () => {
+    const found = await findOurs(message);
+    return { ...found, sure: !found.friend || (await comesFrom(found.friend, message.from)) };
+  }, [code]);
   if (!ours) return null;
   const { friend } = ours;
-  if (!friend || isFrom(friend, message.from)) return children;
+  if (!friend || ours.sure) return children;
   return (
     <div className="app">
       <Header title={APP_NAME} />
@@ -155,12 +182,15 @@ function Frame({
   title,
   tone,
   answerable,
+  appOnly,
   children,
 }: {
   title: string;
   tone?: Tone;
   /** There's something to do here, so say it can be done on this device. */
   answerable?: boolean;
+  /** Nothing to do here but take it to the app. */
+  appOnly?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -175,7 +205,7 @@ function Frame({
       />
       <main className="app-main">
         {children}
-        <OpenInApp />
+        <OpenInApp big={appOnly} />
         {answerable && !isNativePlatform() && <OtherDevices />}
       </main>
     </div>
@@ -183,12 +213,15 @@ function Frame({
 }
 
 /** Links open in Safari even on a phone that has the app. This hands them over. */
-function OpenInApp() {
+function OpenInApp({ big }: { big?: boolean }) {
   const { code } = useParams();
   if (isNativePlatform() || visitorDevice() !== "iphone") return null;
   return (
-    <a className="btn ghost" href={`${APP_SCHEME}://open/${code}`}>
-      Have the {APP_NAME} app? Open it there
+    <a
+      className={big ? "btn primary big block link-btn" : "btn ghost"}
+      href={`${APP_SCHEME}://open/${code}`}
+    >
+      {big ? `Open it in ${APP_NAME}` : `Have the ${APP_NAME} app? Open it there`}
     </a>
   );
 }
@@ -237,6 +270,7 @@ function OpenDeal({ message }: { message: DealMessage }) {
   const navigate = useNavigate();
   const settings = useSettings();
   const sender = useSenderChoice(message.from);
+  const done = useDone();
   const [error, setError] = useState("");
   const { name } = message.from;
   const { terms } = message;
@@ -247,6 +281,7 @@ function OpenDeal({ message }: { message: DealMessage }) {
     feel(message.action === "accept" ? "deal" : message.action === "decline" ? "nope" : "tap");
     const received = await receiveDeal(message, sender.resolve);
     if (received.ok) {
+      await done();
       navigate(`/deal/${received.dealId}`, { replace: true });
     } else if (received.reason === "unknown") {
       setError(`This answers a deal that isn't on this phone. Ask ${name} to start a new one.`);
@@ -350,6 +385,7 @@ function OpenPayment({ message }: { message: PaymentMessage }) {
   const { loading, debt, person, name } = useSharedDebt(message.debtUid, !iAmOwed);
   const amount = formatMoney(message.amountCents, message.currency);
   const navigate = useNavigate();
+  const done = useDone();
 
   if (loading) return null;
   if (!debt || debt.currency !== message.currency) return <MissingDebt from={message.from.name} />;
@@ -371,6 +407,7 @@ function OpenPayment({ message }: { message: PaymentMessage }) {
         data-feel={received ? "paid" : "tap"}
         onClick={async () => {
           await receivePaymentReply(debt, message);
+          await done();
           navigate(`/debt/${debt.id}`, { replace: true });
         }}
       >
@@ -390,6 +427,8 @@ function ConfirmPayment({
   person: Person;
 }) {
   const name = firstName(person.name);
+  const navigate = useNavigate();
+  const done = useDone();
   const existing = useLiveQuery(
     () => db.payments.where("uid").equals(message.paymentUid).first(),
     [message.paymentUid],
@@ -439,9 +478,13 @@ function ConfirmPayment({
           <button
             className="btn primary block"
             data-feel="paid"
-            onClick={async () =>
-              setReply({ action: "received", payment: await acceptPayment(debt, message) })
-            }
+            onClick={async () => {
+              const payment = await acceptPayment(debt, message);
+              if (!isConnected(person)) return setReply({ action: "received", payment });
+              // They'll hear by themselves.
+              await done();
+              navigate(`/debt/${debt.id}`, { replace: true });
+            }}
           >
             Got it
           </button>
@@ -470,8 +513,13 @@ function ConfirmPayment({
           message={(me) => paymentMessage(debt, reply.payment, me, reply.action)}
           onSent={() => {
             if (reply.action === "received") void paymentTold(reply.payment.id!);
+            void done();
           }}
-          onClose={() => setReply(undefined)}
+          onClose={() => {
+            setReply(undefined);
+            // Answered from Home, there's nothing left to do here.
+            if (isConnected(person)) navigate("/", { replace: true });
+          }}
         />
       )}
     </Frame>
@@ -481,6 +529,7 @@ function ConfirmPayment({
 function OpenClose({ message }: { message: CloseMessage }) {
   const { loading, debt, name } = useSharedDebt(message.debtUid, true);
   const navigate = useNavigate();
+  const done = useDone();
   if (loading) return null;
   if (!debt) return <MissingDebt from={message.from.name} />;
   const forgiven = message.status === "forgiven";
@@ -500,6 +549,7 @@ function OpenClose({ message }: { message: CloseMessage }) {
         data-feel="paid"
         onClick={async () => {
           await receiveClose(debt, message);
+          await done();
           navigate(`/debt/${debt.id}`, { replace: true });
         }}
       >
@@ -515,6 +565,8 @@ function OpenClose({ message }: { message: CloseMessage }) {
 function OpenSplit({ message }: { message: SplitMessage }) {
   const settings = useSettings();
   const [picks, setPicks] = useState<{ participantId: number; itemIds: string[] }>();
+  const sender = useLiveQuery(() => findSender(message.from), [message.from.uid]);
+  const done = useDone();
   const from = message.from.name;
 
   return (
@@ -535,6 +587,8 @@ function OpenSplit({ message }: { message: SplitMessage }) {
             from: me,
             ...picks,
           })}
+          to={sender}
+          onSent={() => void done()}
           onClose={() => setPicks(undefined)}
         />
       )}
@@ -544,6 +598,7 @@ function OpenSplit({ message }: { message: SplitMessage }) {
 
 function OpenPicks({ message }: { message: PicksMessage }) {
   const navigate = useNavigate();
+  const done = useDone();
   const [error, setError] = useState("");
   const result = useLiveQuery(
     async () => ({ split: await db.splits.where("uid").equals(message.splitUid).first() }),
@@ -562,6 +617,7 @@ function OpenPicks({ message }: { message: PicksMessage }) {
   async function apply() {
     try {
       const id = await receivePicks(message);
+      await done();
       navigate(`/split/${id}`, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't add their picks.");
@@ -585,4 +641,96 @@ function OpenPicks({ message }: { message: PicksMessage }) {
       </button>
     </Frame>
   );
+}
+
+// ---------- Connecting ----------
+
+/** An invite to skip the links from now on. Takes the app: the website has no
+ *  inbox to offer. */
+function OpenInvite({ message }: { message: FriendMessage }) {
+  const navigate = useNavigate();
+  const settings = useSettings();
+  const sender = useSenderChoice(message.from);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const { name } = message.from;
+  if (!sender.ready || !settings) return null;
+
+  const isFor =
+    message.to && !(settings.myName && sameFirstName(settings.myName, message.to))
+      ? message.to
+      : undefined;
+  const store = appStorePage();
+
+  async function connect() {
+    setBusy(true);
+    setError("");
+    try {
+      const known = sender.choice === null ? undefined : await db.people.get(sender.choice);
+      const personId = await acceptInvite(message, known?.name ?? name, sender.resolve);
+      feel("deal");
+      navigate(`/person/${personId}`, { replace: true });
+      void nativeExtras()?.mail.askForAlerts();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "iCloud didn't answer. Try again.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Frame title={APP_NAME} tone="go" appOnly answerable={visitorDevice() === "computer"}>
+      <Hero
+        over={`${name} wants to`}
+        net="Connect"
+        sub="Offers, payments and nudges go straight to each other's app. Nothing goes on a tab until you both agree."
+      >
+        <Art name="shake-dry" className="hero-art" />
+      </Hero>
+      {!canConnect() ? (
+        <>
+          <p className="hint" style={{ textAlign: "center" }}>
+            Connecting works in the {APP_NAME} iPhone app. Links keep working either way.
+          </p>
+          {store && visitorDevice() === "iphone" && (
+            <a className="btn block link-btn" href={store}>
+              Get it on the App Store
+            </a>
+          )}
+        </>
+      ) : !mySender(settings) ? (
+        <section className="card">
+          <NameForm />
+        </section>
+      ) : (
+        <>
+          {!sender.known && (
+            <SenderPicker from={message.from} choice={sender.choice} onChange={sender.setChoice} />
+          )}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <button
+            className="btn ink big block"
+            data-feel="none"
+            disabled={busy}
+            onClick={connect}
+          >
+            {busy ? "Connecting…" : `Connect with ${name}`}
+          </button>
+          {isFor && (
+            <p className="hint" style={{ textAlign: "center" }}>
+              This one's for {isFor}. If that's not you, leave it be: it only works once.
+            </p>
+          )}
+        </>
+      )}
+    </Frame>
+  );
+}
+
+/** Nudges go to connected friends, who see them on Home. */
+function OpenNudge({ message }: { message: NudgeMessage }) {
+  return <Notice title={`${message.from.name} says`}>{message.text}</Notice>;
 }

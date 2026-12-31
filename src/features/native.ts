@@ -15,6 +15,8 @@ import { bubbleWords, drawBubble } from "../imessage/bubble";
 import { shareLine } from "../lib/shareLink";
 import { buildBoard } from "./board";
 import { buildSnapshot, playChatEvents } from "./chat";
+import { startCourier } from "./courier";
+import { collectMail, pathForAlert } from "./mail";
 import { syncAllNativeReminders } from "./reminders/api";
 import { setUnlock, watchUnlock } from "./unlock";
 
@@ -27,6 +29,11 @@ interface BubbleCall {
   summary: string;
   /** A phone number to address it to. */
   to?: string;
+}
+
+interface Mailbag {
+  mail: { uid: string; inbox: string; code: string }[];
+  gone: string[];
 }
 
 interface PhoneCalls {
@@ -51,6 +58,15 @@ interface PhoneCalls {
   /** Oldest first. */
   readEvents(): Promise<{ events: { file: string; json: string }[] }>;
   clearEvents(o: { files: string[] }): Promise<void>;
+  // The next six are iCloud's: Mailbox in lib/platform.ts, App/Mailbox.swift.
+  openInbox(o: { inbox: string; name: string; invite: boolean }): Promise<{ link: string }>;
+  joinInbox(o: { link: string }): Promise<{ outbox: string }>;
+  sendMail(o: { outbox: string; code: string; line: string }): Promise<{ sent: boolean }>;
+  readMail(o: { inboxes: { inbox: string; name: string }[] }): Promise<Mailbag>;
+  clearMail(o: { inbox: string; uids: string[] }): Promise<void>;
+  closeInbox(o: { inbox?: string; outbox?: string }): Promise<void>;
+  alertStatus(): Promise<{ alerts: "on" | "off" | "unasked" }>;
+  askForAlerts(): Promise<void>;
   /** What the widgets show (lib/board.ts). */
   writeBoard(o: { json: string }): Promise<void>;
   /** The safety copy, kept where only this app can see it. */
@@ -115,7 +131,13 @@ function keepCopy(): void {
  *  they're tapped. */
 function goTo(path: string | undefined): void {
   if (path === "home") location.hash = "#/";
-  else if (
+  else if (path?.startsWith("mail/")) {
+    // An alert was tapped. What it's about may not have been taken in yet.
+    location.hash = "#/";
+    void pathForAlert(path.slice(5)).then((to) => {
+      if (to) location.hash = `#${to}`;
+    });
+  } else if (
     path &&
     /^(unlock|scan|deal\/new|(person|deal|debt)\/\d+|open\/tab[12]-[\w-]+)$/.test(path)
   ) {
@@ -128,8 +150,10 @@ declare global {
     /** Called by Swift when a purchase lands from somewhere else: a parent
      *  approved it, or it was refunded. */
     onUnlock?: (owned: boolean) => void;
-    /** Called by Swift when a link opens the app while it's running. */
+    /** Called by Swift when a link or an alert opens the app while it's running. */
     onOpen?: (path: string) => void;
+    /** Called by Swift when a friend's mail lands while the app is open. */
+    onMail?: () => void;
   }
 }
 
@@ -156,10 +180,14 @@ async function catchUpWithChat(): Promise<void> {
   }
 }
 
-/** One at a time: coming back to the app twice quickly shouldn't overlap. */
+/** One at a time: coming back to the app twice quickly shouldn't overlap. What
+ *  I did in Messages goes first, since a friend's mail may be the answer to it. */
 let catchingUp = Promise.resolve();
 function queueCatchUp(): void {
-  catchingUp = catchingUp.then(catchUpWithChat).catch((err) => console.error(err));
+  catchingUp = catchingUp
+    .then(catchUpWithChat)
+    .catch((err) => console.error(err))
+    .then(collectMail);
 }
 
 export function startNative(): void {
@@ -210,10 +238,21 @@ export function startNative(): void {
       lastLight = light;
       void phone.statusBar({ light });
     },
+    mail: {
+      open: async (o) => (await phone.openInbox(o)).link,
+      join: async (link) => (await phone.joinInbox({ link })).outbox,
+      send: async (o) => (await phone.sendMail(o)).sent,
+      read: (inboxes) => phone.readMail({ inboxes }),
+      clear: (inbox, uids) => phone.clearMail({ inbox, uids }),
+      close: (o) => phone.closeInbox(o),
+      alerts: async () => (await phone.alertStatus()).alerts,
+      askForAlerts: () => phone.askForAlerts(),
+    },
   });
 
   window.onUnlock = (owned) => setUnlock({ owned });
   window.onOpen = goTo;
+  window.onMail = queueCatchUp;
   void phone.openedTo().then(({ path }) => goTo(path));
   nativeExtras()!
     .shop.refresh()
@@ -224,6 +263,7 @@ export function startNative(): void {
     .catch((err) => console.error(err))
     .then(() => {
       keepCopy();
+      startCourier();
       void syncAllNativeReminders();
     });
   queueCatchUp();

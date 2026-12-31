@@ -4,9 +4,8 @@ import type { Deal, DealTerms, Debt } from "../../db/models";
 import { currentTerms, receiveDealMessage, recordSentMessage, takeBack } from "../../lib/deal";
 import type { DealMessage } from "../../lib/messages";
 import { newUid } from "../../lib/uid";
-import { isFrom } from "../../lib/who";
 import { deleteDebts } from "../debts/api";
-import { linkSender } from "../identity";
+import { comesFrom, linkSender } from "../identity";
 import { addReminder, syncNativeReminders } from "../reminders/api";
 
 export function useDeal(id: number | undefined): Deal | undefined {
@@ -268,7 +267,7 @@ export async function receiveDeal(
   let personId = existing?.personId;
   if (personId !== undefined) {
     const person = await db.people.get(personId);
-    if (!person || !isFrom(person, message.from)) return { ok: false, reason: "stranger" };
+    if (!person || !(await comesFrom(person, message.from))) return { ok: false, reason: "stranger" };
   } else {
     personId = typeof who === "number" ? who : await who();
   }

@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { goesByItself, useOutgoing } from "../features/courier";
 import { deleteDeal, undoDeal } from "../features/deals/api";
-import { useUntold, type Untold } from "../features/untold";
+import { untoldKey, useUntold, type Untold } from "../features/untold";
 import { currentTerms } from "../lib/deal";
 import { formatMoneyBrief } from "../lib/format";
 import { firstName } from "../lib/who";
@@ -48,7 +49,9 @@ function describe(item: Untold): { what: string; undo?: { label: string; run: ()
 
 /** The home screen's reminder that somebody's been left hanging. */
 export function UntoldSection() {
-  const items = useUntold();
+  const { failed } = useOutgoing();
+  // Connected friends hear about it without being told (features/courier.ts).
+  const items = useUntold()?.filter((i) => !goesByItself(i) || failed.has(untoldKey(i)));
   const [telling, setTelling] = useState<Untold>();
   if (!items || (items.length === 0 && !telling)) return null;
   const close = () => setTelling(undefined);
@@ -58,10 +61,8 @@ export function UntoldSection() {
       {items.map((item) => {
         const { what, undo } = describe(item);
         const name = firstName(item.person.name);
-        const id =
-          item.kind === "deal" ? item.deal.id : item.kind === "payment" ? item.payment.id : item.debt.id;
         return (
-          <section className="untold" key={`${item.kind}-${id}`}>
+          <section className="untold" key={untoldKey(item)}>
             <h2>{name} doesn't know yet</h2>
             <p>{what}</p>
             <div className="btn-row">

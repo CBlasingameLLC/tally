@@ -1,10 +1,16 @@
-// Things I've done that the other person can't know about yet, because I closed
-// the sheet without sending them.
+// Things I've done that the other person can't know about yet: I closed the
+// sheet without sending them, or they're about to go (features/courier.ts).
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db/db";
 import type { Deal, Debt, Payment, Person } from "../db/models";
-import { canUndoDeal } from "./deals/api";
+import { outgoingDealMessage } from "../lib/deal";
+import type { Sender, ShareMessage } from "../lib/messages";
+import { firstName } from "../lib/who";
+import { canUndoDeal, dealTold, deleteDeal, undoDeal } from "./deals/api";
+import { closeDebt } from "./debts/api";
+import { deletePayment } from "./payments/api";
+import { closeMessage, paymentMessage } from "./payments/shared";
 
 export type Untold = { person: Person } & (
   | { kind: "deal"; deal: Deal; canUndo: boolean }
@@ -13,7 +19,7 @@ export type Untold = { person: Person } & (
 );
 
 /** No index on `untold`: these tables are small, and it's almost always empty. */
-async function findUntold(): Promise<Untold[]> {
+export async function findUntold(): Promise<Untold[]> {
   const found: Untold[] = [];
   const personOf = (id: number) => db.people.get(id);
   for (const deal of await db.deals.filter((d) => d.untold === true).toArray()) {
@@ -34,6 +40,47 @@ async function findUntold(): Promise<Untold[]> {
 
 export function useUntold(): Untold[] | undefined {
   return useLiveQuery(findUntold);
+}
+
+/** When I did it. */
+export function movedAt(item: Untold): number {
+  if (item.kind === "deal") return item.deal.updatedAt;
+  if (item.kind === "payment") return item.payment.createdAt;
+  return item.debt.forgivenAt ?? item.debt.settledAt ?? 0;
+}
+
+/** Names one move, so a later one about the same thing is never mistaken for it. */
+export function untoldKey(item: Untold): string {
+  const { id } = item.kind === "deal" ? item.deal : item.kind === "payment" ? item.payment : item.debt;
+  return `${item.kind}-${id}-${movedAt(item)}`;
+}
+
+/** The message that tells them. */
+export function untoldMessage(item: Untold, me: Sender): ShareMessage | null {
+  if (item.kind === "deal") return outgoingDealMessage(item.deal, me, firstName(item.person.name));
+  if (item.kind === "close") return closeMessage(item.debt, me);
+  const { debt, payment } = item;
+  return paymentMessage(debt, payment, me, debt.direction === "iOwe" ? "sent" : "received");
+}
+
+export async function told(item: Untold): Promise<void> {
+  if (item.kind === "deal") await dealTold(item.deal.id!);
+  else if (item.kind === "payment") await paymentTold(item.payment.id!);
+  else await closeTold(item.debt.id!);
+}
+
+/** Take it back while nobody's heard. Absent when that would lose something. */
+export function undoFor(item: Untold): (() => Promise<void>) | undefined {
+  if (item.kind === "close") return () => closeDebt(item.debt.id!, "open");
+  if (item.kind === "payment") {
+    // Money they told me about is theirs to take back, not mine.
+    return item.debt.direction === "iOwe" ? () => deletePayment(item.payment.id!) : undefined;
+  }
+  const { deal, canUndo } = item;
+  if (canUndo) return () => undoDeal(deal.id!);
+  return deal.status === "theirMove" && deal.rounds.length === 1
+    ? () => deleteDeal(deal.id!)
+    : undefined;
 }
 
 /** Word is on its way about a payment, or about a debt I closed. */

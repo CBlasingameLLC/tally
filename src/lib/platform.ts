@@ -6,7 +6,7 @@
 // no native dependency. Native-only features (camera OCR, local notifications)
 // check these helpers and fall back gracefully on the web.
 
-import type { ShareMessage } from "./messages";
+import type { BubbleMessage } from "./messages";
 
 interface CapacitorGlobal {
   isNativePlatform?: () => boolean;
@@ -116,7 +116,7 @@ export interface NativeExtras {
   shareText(text: string, url?: string): Promise<boolean>;
   /** Open Messages right here with a bubble ready to send. Resolves to whether
    *  they sent it. `to` is a phone number, if we know it. */
-  sendBubble(message: ShareMessage, to?: string): Promise<boolean>;
+  sendBubble(message: BubbleMessage, to?: string): Promise<boolean>;
   shareFile(name: string, contents: string): Promise<void>;
   /** The system document camera. Resolves to nothing if they back out. */
   scanReceipt(): Promise<Blob | undefined>;
@@ -133,6 +133,35 @@ export interface NativeExtras {
   setIcon(name: string | undefined): Promise<void>;
   /** Keep the clock and battery readable over a header of this text color. */
   matchStatusBar(header: HTMLElement): void;
+  mail: Mailbox;
+}
+
+/** How connected friends reach each other without a link: every friend gets an
+ *  inbox of mine that only they can write to, and gives me one of theirs. It's
+ *  iCloud's (App/Mailbox.swift), so there's no server and nothing to pay for.
+ *  Anything here can fail with words fit to show; features/mail.ts decides what
+ *  gets sent and what coming mail may do. */
+export interface Mailbox {
+  /** Make an inbox for one friend. Resolves to the link that lets them in. An
+   *  `invite` travels in the open, so it has to be good for one person only. */
+  open(o: { inbox: string; name: string; invite: boolean }): Promise<string>;
+  /** Take up a friend's link. Resolves to where to write to them. */
+  join(link: string): Promise<string>;
+  /** Resolves to false when their inbox isn't there anymore. `line` is what
+   *  their alert says. */
+  send(o: { outbox: string; code: string; line: string }): Promise<boolean>;
+  /** What's waiting, oldest first, and which inboxes are gone. `name` heads the
+   *  alerts from each. */
+  read(
+    inboxes: { inbox: string; name: string }[],
+  ): Promise<{ mail: { uid: string; inbox: string; code: string }[]; gone: string[] }>;
+  clear(inbox: string, uids: string[]): Promise<void>;
+  /** Throw out an inbox of mine, and hand back the key to theirs. */
+  close(o: { inbox?: string; outbox?: string }): Promise<void>;
+  /** "off" was turned down before, so only the Settings app can change it. */
+  alerts(): Promise<"on" | "off" | "unasked">;
+  /** Ask to send alerts, or open Settings if they've been turned down. */
+  askForAlerts(): Promise<void>;
 }
 
 let extras: NativeExtras | null = null;

@@ -6,7 +6,7 @@ import handsSvg from "../assets/hands.svg?raw";
 import { describeExtras, offerHeading } from "../lib/deal";
 import { formatMoneyBrief } from "../lib/format";
 import { splitTotalCents } from "../lib/split";
-import type { ShareMessage } from "../lib/messages";
+import type { BubbleMessage } from "../lib/messages";
 
 export interface BubbleWords {
   /** Small line at the top of the picture. */
@@ -18,7 +18,7 @@ export interface BubbleWords {
   summary: string;
 }
 
-export function bubbleWords(message: ShareMessage, pickedNames = ""): BubbleWords {
+export function bubbleWords(message: BubbleMessage, pickedNames = ""): BubbleWords {
   const { name } = message.from;
   switch (message.kind) {
     case "deal": {

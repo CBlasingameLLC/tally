@@ -78,3 +78,8 @@ export function parseRatePercent(input: string): { rate: number } | { error: str
   }
   return { rate: percent / 100 };
 }
+
+/** "Gabe", "Gabe and Zoe", "Gabe, Zoe and Sam". */
+export function listNames(names: string[]): string {
+  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}

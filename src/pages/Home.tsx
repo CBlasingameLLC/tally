@@ -29,6 +29,7 @@ import { smooth } from "../lib/smooth";
 import { Art } from "../components/Art";
 import { SwipeRow } from "../components/SwipeRow";
 import { NudgeSheet } from "../components/NudgeSheet";
+import { MailSection } from "../components/MailCard";
 import { UntoldSection } from "../components/Untold";
 
 function PersonRow({ person }: { person: Person }) {
@@ -89,7 +90,7 @@ function PersonRow({ person }: { person: Person }) {
       </SwipeRow>
       {nudging && (
         <NudgeSheet
-          name={person.name}
+          person={person}
           amountCents={netCents}
           currency={currency}
           onClose={() => setNudging(false)}
@@ -169,6 +170,7 @@ export function Home() {
         </Hero>
 
         <UntoldSection />
+        <MailSection />
 
         {people.length > 0 ? (
           <div className="list" ref={smooth}>

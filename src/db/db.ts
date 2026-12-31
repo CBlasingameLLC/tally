@@ -3,6 +3,7 @@ import type {
   Deal,
   Debt,
   Favor,
+  Mail,
   Payment,
   Person,
   Receipt,
@@ -15,9 +16,10 @@ import type {
   TripSettlement,
 } from "./models";
 
-// Local-only database. Everything lives in the browser's IndexedDB; nothing is
-// ever sent to a server. This is both the privacy posture and the whole
-// storage layer — see export/import for the backup story.
+// Local-only database. Everything lives in the browser's IndexedDB; there's no
+// server of ours, and a friend only gets what's sent to them. This is both the
+// privacy posture and the whole storage layer — see export/import for the
+// backup story.
 export class LedgerDB extends Dexie {
   people!: Table<Person, number>;
   debts!: Table<Debt, number>;
@@ -32,6 +34,7 @@ export class LedgerDB extends Dexie {
   splits!: Table<Split, number>;
   favors!: Table<Favor, number>;
   repeats!: Table<Repeat, number>;
+  mail!: Table<Mail, number>;
 
   constructor() {
     // The app's first name. Renaming a database would leave everyone's tabs behind.
@@ -107,6 +110,8 @@ export class LedgerDB extends Dexie {
       favors: "++id, personId, debtId",
       repeats: "++id, personId, nextAt",
     });
+    // v6 adds what connected friends have sent. Additive.
+    this.version(6).stores({ mail: "++id, &uid, personId" });
   }
 }
 

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { DebtDirection, Favor } from "../db/models";
 import { addFavor, deleteFavor, setFavorDone, useFavorsForPerson } from "../features/favors/api";
+import { usePerson } from "../features/people/api";
 import { formatDate } from "../lib/format";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
@@ -12,6 +13,7 @@ import { deleteAction, SwipeRow } from "./SwipeRow";
 /** What two people owe each other that isn't money. */
 export function FavorsCard({ personId, name }: { personId: number; name: string }) {
   const favors = useFavorsForPerson(personId);
+  const person = usePerson(personId);
   const [nudging, setNudging] = useState<Favor | null>(null);
   if (!favors || favors.length === 0) return null;
 
@@ -83,9 +85,9 @@ export function FavorsCard({ personId, name }: { personId: number; name: string 
           );
         })}
       </div>
-      {nudging && (
+      {nudging && person && (
         <NudgeSheet
-          name={name}
+          person={person}
           amountCents={0}
           currency="USD"
           favor={nudging.what}

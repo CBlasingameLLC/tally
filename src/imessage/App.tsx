@@ -20,13 +20,14 @@ import { counterIdeas, describeExtras } from "../lib/deal";
 import { formatMoney, formatMoneyBrief, parseMoneyToCents } from "../lib/format";
 import {
   decodeMessage,
+  fitsBubble,
+  type BubbleMessage,
   encodeMessage,
   findEncoded,
   type DealMessage,
   type PaymentMessage,
   type PicksMessage,
   type Sender,
-  type ShareMessage,
   type SplitMessage,
 } from "../lib/messages";
 import { buildNudge, NUDGE_TONES, nudgeCount, type NudgeTone } from "../lib/nudge";
@@ -60,13 +61,13 @@ interface Chat {
   /** Runs once there's a name to put on what's sent, asking for it if needed. */
   asMe: (then: (me: Sender) => void) => void;
   /** Put a bubble in the text field. `about` is the message it answers. */
-  send: (message: ShareMessage, to: ChatPerson, about?: ShareMessage) => Promise<void>;
+  send: (message: BubbleMessage, to: ChatPerson, about?: BubbleMessage) => Promise<void>;
   /** Accept what they told me, without saying anything back. `answering` is my
    *  own message it replies to, in case the app never heard I sent it. */
-  take: (message: ShareMessage, note: string, answering?: ShareMessage) => Promise<void>;
+  take: (message: BubbleMessage, note: string, answering?: BubbleMessage) => Promise<void>;
   say: (text: string) => Promise<void>;
   /** Write down something I sent, unless it's already waiting. */
-  note: (message: ShareMessage, to: ChatPerson) => Promise<void>;
+  note: (message: BubbleMessage, to: ChatPerson) => Promise<void>;
 }
 
 function useHost() {
@@ -125,7 +126,8 @@ function Conversation({ start }: { start: HostStart }) {
 
   const me = snapshot.me ?? memory.me;
   const code = left ? undefined : findEncoded(start.selected);
-  const message = code ? decodeMessage(code) : null;
+  const decoded = code ? decodeMessage(code) : null;
+  const message = decoded && fitsBubble(decoded) ? decoded : null;
   const person = start.group ? undefined : memory.people[start.chat];
 
   const remember = useCallback((next: ChatMemory) => {
@@ -133,7 +135,7 @@ function Conversation({ start }: { start: HostStart }) {
     void host.remember(next);
   }, []);
 
-  const event = (dir: ChatEvent["dir"], m: ShareMessage, with_: ChatPerson): ChatEvent => ({
+  const event = (dir: ChatEvent["dir"], m: BubbleMessage, with_: ChatPerson): ChatEvent => ({
     id: newUid(),
     dir,
     code: encodeMessage(m),
@@ -215,7 +217,7 @@ function Conversation({ start }: { start: HostStart }) {
     },
   };
 
-  function senderOf(m: ShareMessage): ChatPerson {
+  function senderOf(m: BubbleMessage): ChatPerson {
     return vouched ?? knownPerson(m.from, snapshot) ?? person ?? { name: m.from.name };
   }
 
@@ -683,7 +685,7 @@ function SayPaid({
 
 // ---------- Opening a bubble ----------
 
-interface ReceivedProps<M extends ShareMessage = ShareMessage> {
+interface ReceivedProps<M extends BubbleMessage = BubbleMessage> {
   message: M;
   from: ChatPerson;
   chat: Chat;
@@ -737,7 +739,7 @@ function Mine({
   chat,
   onLeave,
 }: {
-  message: ShareMessage;
+  message: BubbleMessage;
   chat: Chat;
   onLeave: () => void;
 }) {

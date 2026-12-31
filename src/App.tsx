@@ -15,6 +15,7 @@ import { OpenPage } from "./pages/OpenPage";
 import { ScanPage } from "./pages/ScanPage";
 import { SplitPage } from "./pages/SplitPage";
 import { Modal } from "./components/Modal";
+import { OnItsWay } from "./components/OnItsWay";
 import { APP_NAME } from "./lib/brand";
 import { DISCLAIMER_TEXT } from "./components/Disclaimer";
 import {
@@ -23,6 +24,7 @@ import {
   updateSettings,
   useSettings,
 } from "./features/settings";
+import { seenAt } from "./features/mail";
 import { useUnlock } from "./features/unlock";
 import { UnlockPage } from "./pages/UnlockPage";
 import { setFeel } from "./lib/feel";
@@ -81,8 +83,11 @@ export default function App() {
 
   // First-run gate: acknowledge the "not a lender / not advice" notice once.
   // Not on a link from a friend: they may only be here to pick their tacos.
-  const openingLink = useLocation().pathname.startsWith("/open/");
+  const { pathname } = useLocation();
+  const openingLink = pathname.startsWith("/open/");
   const needsAck = settings != null && settings.disclaimerAckAt == null && !openingLink;
+
+  useEffect(() => void seenAt(pathname), [pathname]);
 
   return (
     <>
@@ -102,6 +107,7 @@ export default function App() {
         <Route path="/scan" element={<ScanPage />} />
         <Route path="/open/:code" element={<OpenPage />} />
       </Pages>
+      <OnItsWay />
 
       {needsAck && (
         <Modal title={`Welcome to ${APP_NAME}`}>
@@ -110,7 +116,7 @@ export default function App() {
           </p>
           <p className="muted">
             Everything you enter stays on this device. The only things that leave
-            are the ones you send to a friend yourself.
+            are the ones you send to a friend.
           </p>
           <button
             className="btn primary block"

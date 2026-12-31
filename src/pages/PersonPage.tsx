@@ -13,13 +13,19 @@ import {
   parseHandlesDraft,
   toHandlesDraft,
 } from "../components/HandlesFields";
+import { ConnectCard, ConnectedPill } from "../components/Connect";
+import { MailSection } from "../components/MailCard";
 import { NudgeSheet } from "../components/NudgeSheet";
 import { BalanceChart } from "../components/BalanceChart";
 import { StatGrid } from "../components/StatGrid";
 import { deletePerson, updatePerson, usePerson } from "../features/people/api";
 import { addDebt, closeDebt, deleteDebt, useDebtsForPerson } from "../features/debts/api";
 import { usePaymentsForDebt } from "../features/payments/api";
+import { proposeDebt } from "../features/deals/api";
+import { isConnected } from "../features/mail";
 import { addReceipt } from "../features/receipts/api";
+import { db } from "../db/db";
+import { firstName as firstNameOf } from "../lib/who";
 import { debtOutstandingCents } from "../lib/debtMath";
 import { ReceiptCapture, type CapturedReceipt } from "../components/ReceiptCapture";
 import {
@@ -50,6 +56,7 @@ import { smooth } from "../lib/smooth";
 import { Segmented } from "../components/Segmented";
 import { feel } from "../lib/feel";
 import { SwipeRow, type SwipeAction } from "../components/SwipeRow";
+import { Switch } from "../components/Switch";
 
 function DebtRow({ debt }: { debt: Debt }) {
   const payments = usePaymentsForDebt(debt.id) ?? [];
@@ -236,7 +243,7 @@ export function PersonPage() {
     }
   }
 
-  const firstName = person?.name.split(/\s+/)[0] ?? "them";
+  const firstName = person ? firstNameOf(person.name) : "them";
 
   return (
     <div className={toneClass(balanceTone(primaryNet))}>
@@ -270,8 +277,9 @@ export function PersonPage() {
                 : `You owe ${firstName}`
           }
         >
-          {extraNets.length > 0 && (
+          {(extraNets.length > 0 || isConnected(person)) && (
             <div className="hero-pills">
+              {person && <ConnectedPill person={person} />}
               {extraNets.map((n) => (
                 <span key={n.currency}>
                   {formatMoney(Math.abs(n.netCents), n.currency)}{" "}
@@ -301,6 +309,9 @@ export function PersonPage() {
             New offer
           </Link>
         </div>
+
+        <MailSection personId={personId} />
+        {person && <ConnectCard person={person} />}
 
         <div className="section-title">On the tab</div>
         {debts && debts.length > 0 ? (
@@ -397,7 +408,7 @@ export function PersonPage() {
         </Modal>
       )}
       {sheet === "debt" && (
-        <AddDebtModal personId={personId} currency={currency} onClose={() => setSheet(null)} />
+        <AddDebtModal person={person!} currency={currency} onClose={() => setSheet(null)} />
       )}
       {sheet === "favor" && (
         <AddFavorModal personId={personId} name={firstName} onClose={() => setSheet(null)} />
@@ -412,7 +423,7 @@ export function PersonPage() {
       )}
       {nudging && person && (
         <NudgeSheet
-          name={person.name}
+          person={person}
           amountCents={primaryNet}
           currency={nets?.[0]?.currency ?? currency}
           onClose={() => setNudging(false)}
@@ -507,15 +518,18 @@ function EditPersonModal({
 }
 
 function AddDebtModal({
-  personId,
+  person,
   currency,
   onClose,
 }: {
-  personId: number;
+  person: Person;
   currency: string;
   onClose: () => void;
 }) {
   const navigate = useNavigate();
+  const personId = person.id!;
+  const connected = isConnected(person);
+  const [tell, setTell] = useState(true);
   const [direction, setDirection] = useState<DebtDirection>("owedToMe");
   const [amount, setAmount] = useState("");
   const [debtCurrency, setDebtCurrency] = useState(currency);
@@ -577,6 +591,7 @@ function AddDebtModal({
         extracted: receipt.extracted,
       });
     }
+    if (connected && tell) await proposeDebt((await db.debts.get(id))!);
     onClose();
     navigate(`/debt/${id}`);
   }
@@ -693,6 +708,15 @@ function AddDebtModal({
       )}
 
       <ReceiptCapture onCapture={onReceipt} />
+
+      {connected && (
+        <Switch
+          label={`Send it to ${firstNameOf(person.name)}`}
+          hint="It's official once they shake on it"
+          on={tell}
+          onChange={setTell}
+        />
+      )}
 
       {error && <p style={{ color: "var(--negative)" }}>{error}</p>}
 

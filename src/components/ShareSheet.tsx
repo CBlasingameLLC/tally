@@ -1,10 +1,13 @@
 import { useState } from "react";
 import type { Person } from "../db/models";
-import { mySender, saveMyName } from "../features/identity";
+import { mySender } from "../features/identity";
+import { isConnected, sendTo } from "../features/mail";
 import { useSettings } from "../features/settings";
 import { feel } from "../lib/feel";
+import { listNames } from "../lib/format";
 import { LINK_CARDS, linkCard } from "../lib/linkCards";
-import type { Sender, ShareMessage } from "../lib/messages";
+import { mailLine } from "../lib/mailLine";
+import { fitsBubble, type Sender, type ShareMessage } from "../lib/messages";
 import { canShare, copyText, nativeExtras, shareText } from "../lib/platform";
 import { shareLine, shareLink } from "../lib/shareLink";
 import { firstName } from "../lib/who";
@@ -12,6 +15,7 @@ import { Art } from "./Art";
 import { askAboutTheApp, GetTheApp } from "./GetTheApp";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
+import { NameForm } from "./NameForm";
 
 interface Props {
   title: string;
@@ -21,20 +25,23 @@ interface Props {
   text: string;
   /** Who it's going to, when it's one friend. */
   to?: Person;
+  /** Everybody it's for, when the same thing goes to several. */
+  toAll?: Person[];
   /** Builds the message once we know who it's from. */
   message: (me: Sender) => ShareMessage;
   /** Off it went, as far as we can tell. */
-  onSent?: (message: ShareMessage, how: "link" | "bubble") => void;
+  onSent?: (message: ShareMessage, how: "link" | "bubble" | "direct") => void;
   onClose: () => void;
 }
 
 /** Shows exactly what's about to be sent, then hands it to Messages or the
- *  system share sheet. Asks for a name the first time, since what's sent says
- *  who it's from. */
-export function ShareSheet({ title, hint, text, to, message, onSent, onClose }: Props) {
+ *  system share sheet, or straight to friends I'm connected with. Asks for a
+ *  name the first time, since what's sent says who it's from. */
+export function ShareSheet({ title, hint, text, to, toAll, message, onSent, onClose }: Props) {
   const settings = useSettings();
-  const [name, setName] = useState("");
   const [status, setStatus] = useState("");
+  const [byLink, setByLink] = useState(false);
+  const [sending, setSending] = useState(false);
   // Kept once it's sent: sending can change what `message` would build.
   const [sent, setSent] = useState(false);
 
@@ -51,29 +58,7 @@ export function ShareSheet({ title, hint, text, to, message, onSent, onClose }: 
   if (!me) {
     return (
       <Modal title="What should friends call you?" onClose={onClose}>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (name.trim()) saveMyName(name);
-          }}
-        >
-          <div className="field">
-            <label htmlFor="my-name">Your name</label>
-            <input
-              id="my-name"
-              autoFocus
-              autoComplete="given-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
-          <p className="hint" style={{ marginBottom: 14 }}>
-            It goes on what you send, so they know who it's from. There's no account.
-          </p>
-          <button className="btn primary block" disabled={!name.trim()}>
-            Continue
-          </button>
-        </form>
+        <NameForm />
       </Modal>
     );
   }
@@ -84,6 +69,55 @@ export function ShareSheet({ title, hint, text, to, message, onSent, onClose }: 
   const full = `${text}\n${line}`;
   const native = nativeExtras();
   const friend = to && firstName(to.name);
+  const everyone = toAll ?? (to ? [to] : []);
+  const connected = everyone.filter(isConnected);
+  const others = everyone.filter((p) => !isConnected(p));
+
+  async function sendStraight() {
+    setSending(true);
+    setStatus("");
+    try {
+      for (const person of connected) await sendTo(person, outgoing);
+      feel("send");
+      onSent?.(outgoing, "direct");
+      if (others.length === 0) onClose();
+      else setByLink(true);
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "That didn't go through.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  if (connected.length > 0 && !byLink) {
+    const names = listNames(connected.map((p) => firstName(p.name)));
+    return (
+      <Modal title={title} onClose={onClose}>
+        <div className="stack">
+          <div className="message-preview" data-testid="share-text" data-line={line}>
+            {mailLine(outgoing)}
+          </div>
+          <p className="hint">{hint}</p>
+          {status && (
+            <p className="error" role="alert">
+              {status}
+            </p>
+          )}
+          <button
+            className="btn primary block"
+            data-feel="none"
+            disabled={sending}
+            onClick={sendStraight}
+          >
+            {sending ? "Sending…" : `Send to ${names}`}
+          </button>
+          <button className="btn block" onClick={() => setByLink(true)}>
+            {others.length > 0 ? "Send everyone a link" : "Send a link instead"}
+          </button>
+        </div>
+      </Modal>
+    );
+  }
 
   async function sendLink() {
     const result = await shareText(link ? text : full, link);
@@ -101,6 +135,7 @@ export function ShareSheet({ title, hint, text, to, message, onSent, onClose }: 
   }
 
   async function sendBubble() {
+    if (!fitsBubble(outgoing)) return;
     try {
       if (!(await native!.sendBubble(outgoing, to?.handles?.phone))) return;
       feel("send");
@@ -117,6 +152,7 @@ export function ShareSheet({ title, hint, text, to, message, onSent, onClose }: 
     if (copied) onSent?.(outgoing, "link");
   }
 
+  const bubbles = native && link && fitsBubble(outgoing);
   const card = LINK_CARDS[linkCard(outgoing)];
   const linkButton = (primary: boolean) => (
     <button className={`btn block ${primary ? "primary" : ""}`} onClick={sendLink}>
@@ -140,9 +176,12 @@ export function ShareSheet({ title, hint, text, to, message, onSent, onClose }: 
             <div className="message-preview message-link">{line}</div>
           )}
         </div>
-        <p className="hint">{hint} Anyone with the link can see what's in it.</p>
+        <p className="hint">
+          {hint}
+          {outgoing.kind !== "friend" && " Anyone with the link can see what's in it."}
+        </p>
         {status && <p role="status">{status}</p>}
-        {native && link && to?.hasApp ? (
+        {bubbles && to?.hasApp ? (
           <>
             <button className="btn primary block" onClick={sendBubble}>
               Send in Messages
@@ -152,7 +191,7 @@ export function ShareSheet({ title, hint, text, to, message, onSent, onClose }: 
         ) : (
           <>
             {linkButton(true)}
-            {native && link && (
+            {bubbles && (
               <button className="btn block" onClick={sendBubble}>
                 {friend ? `${friend} has the app: send a bubble` : "They have the app: send a bubble"}
               </button>

@@ -9,6 +9,7 @@ import type {
   Deal,
   Debt,
   Favor,
+  Mail,
   Payment,
   Person,
   Receipt,
@@ -27,7 +28,7 @@ export type BackupReceipt = Omit<Receipt, "imageBlob"> & {
   imageBase64: string;
 };
 
-const BACKUP_VERSION = 4;
+const BACKUP_VERSION = 5;
 
 export interface Backup {
   format: "tally-backup";
@@ -48,6 +49,8 @@ export interface Backup {
   /** Absent in backups made before version 4. */
   favors?: Favor[];
   repeats?: Repeat[];
+  /** Absent in backups made before version 5. */
+  mail?: Mail[];
 }
 
 async function encodeReceipt({ imageBlob, ...rest }: Receipt): Promise<BackupReceipt> {
@@ -67,7 +70,7 @@ function decodeReceipt({ imageType, imageBase64, ...rest }: BackupReceipt): Rece
 
 /** Without photos it's small enough to save after every change. */
 export async function buildBackup({ photos = true } = {}): Promise<Backup> {
-  const [people, debts, payments, reminders, settings, trips, tripExpenses, tripSettlements, receipts, deals, splits, favors, repeats] =
+  const [people, debts, payments, reminders, settings, trips, tripExpenses, tripSettlements, receipts, deals, splits, favors, repeats, mail] =
     await Promise.all([
       db.people.toArray(),
       db.debts.toArray(),
@@ -82,6 +85,7 @@ export async function buildBackup({ photos = true } = {}): Promise<Backup> {
       db.splits.toArray(),
       db.favors.toArray(),
       db.repeats.toArray(),
+      db.mail.toArray(),
     ]);
   return {
     format: "tally-backup",
@@ -100,6 +104,7 @@ export async function buildBackup({ photos = true } = {}): Promise<Backup> {
     splits,
     favors,
     repeats,
+    mail,
   };
 }
 
@@ -161,6 +166,7 @@ export async function restoreBackup(json: string): Promise<void> {
       db.splits,
       db.favors,
       db.repeats,
+      db.mail,
     ],
     async () => {
       await Promise.all([
@@ -179,6 +185,7 @@ export async function restoreBackup(json: string): Promise<void> {
         db.splits.clear(),
         db.favors.clear(),
         db.repeats.clear(),
+        db.mail.clear(),
       ]);
       await db.people.bulkAdd(parsed.people ?? []);
       await db.debts.bulkAdd(parsed.debts ?? []);
@@ -197,6 +204,7 @@ export async function restoreBackup(json: string): Promise<void> {
       await db.splits.bulkAdd(parsed.splits ?? []);
       await db.favors.bulkAdd(parsed.favors ?? []);
       await db.repeats.bulkAdd(parsed.repeats ?? []);
+      await db.mail.bulkAdd(parsed.mail ?? []);
     },
   );
 }

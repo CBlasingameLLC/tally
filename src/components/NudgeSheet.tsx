@@ -1,35 +1,55 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import type { Person } from "../db/models";
+import { isConnected, nudgeDirectly, nudgedLately } from "../features/mail";
 import { useSettings } from "../features/settings";
 import { formatMoney } from "../lib/format";
 import { buildFavorNudge, buildNudge, NUDGE_TONES, nudgeCount, type NudgeTone } from "../lib/nudge";
+import { MAX_NUDGE } from "../lib/messages";
 import { payLines } from "../lib/payLinks";
 import { canShare, shareText } from "../lib/platform";
+import { firstName } from "../lib/who";
 import { Modal } from "./Modal";
 import { Segmented } from "./Segmented";
 import { feel } from "../lib/feel";
 
 interface Props {
-  name: string;
+  person: Person;
   amountCents: number;
   currency: string;
   description?: string;
   /** Nudge about this favor instead of the money. */
   favor?: string;
+  /** The debt it's about, when we've both agreed to it. */
+  debtUid?: string;
   onClose: () => void;
 }
 
-/** Writes the awkward text for you. You can edit it, and you send it. */
-export function NudgeSheet({ name, amountCents, currency, description, favor, onClose }: Props) {
+/** Writes the awkward text for you. You can edit it, and you send it: straight
+ *  to a friend you're connected with, once a day, or as a text to anyone. */
+export function NudgeSheet({
+  person,
+  amountCents,
+  currency,
+  description,
+  favor,
+  debtUid,
+  onClose,
+}: Props) {
   const settings = useSettings();
   const [tone, setTone] = useState<NudgeTone>("sweet");
   const [variant, setVariant] = useState(0);
   const [edited, setEdited] = useState<string>();
   const [status, setStatus] = useState("");
+  const [byText, setByText] = useState(false);
+  const [sending, setSending] = useState(false);
 
   if (!settings) return null;
-  const first = name.split(/\s+/)[0];
-  const lines = favor
+  const first = firstName(person.name);
+  const connected = isConnected(person);
+  const direct = connected && !byText && !nudgedLately(person);
+  // Straight to their app, where to pay me goes along by itself.
+  const lines = favor || direct
     ? []
     : payLines(settings.myHandles, amountCents, currency, description ?? "our tab");
   const text =
@@ -50,6 +70,19 @@ export function NudgeSheet({ name, amountCents, currency, description, favor, on
     setEdited(undefined);
   }
 
+  async function sendStraight() {
+    setSending(true);
+    setStatus("");
+    try {
+      await nudgeDirectly(person, text.trim(), debtUid);
+      feel("send");
+      onClose();
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "That didn't go through.");
+      setSending(false);
+    }
+  }
+
   async function send() {
     const result = await shareText(text);
     if (result === "shared" || result === "copied") feel("send");
@@ -59,7 +92,7 @@ export function NudgeSheet({ name, amountCents, currency, description, favor, on
   }
 
   return (
-    <Modal title={`Nudge ${name}`} onClose={onClose}>
+    <Modal title={`Nudge ${first}`} onClose={onClose}>
       <div className="stack">
         <Segmented
           label="Tone"
@@ -71,28 +104,54 @@ export function NudgeSheet({ name, amountCents, currency, description, favor, on
           <label htmlFor="nudge-text">Message</label>
           <textarea
             id="nudge-text"
-            rows={5}
+            rows={direct ? 3 : 5}
+            maxLength={direct ? MAX_NUDGE : undefined}
             value={text}
             onChange={(e) => setEdited(e.target.value)}
           />
         </div>
-        {!favor && lines.length === 0 && currency === "USD" && (
+        {!favor && !settings.myHandles && currency === "USD" && (
           <p className="hint">
             <Link to="/settings" style={{ textDecoration: "underline" }}>
               Add your Venmo or Cash App
             </Link>{" "}
-            and the message will include a link to pay you.
+            and it'll say how to pay you.
           </p>
         )}
-        {status && <p role="status">{status}</p>}
+        {connected && !byText && !direct && (
+          <p className="hint">
+            You've nudged {first} already today. Once a day is plenty, but you can still text.
+          </p>
+        )}
+        {status && (
+          <p className={direct ? "error" : undefined} role={direct ? "alert" : "status"}>
+            {status}
+          </p>
+        )}
         <div className="btn-row">
           <button className="btn" onClick={() => pick(tone, (variant + 1) % nudgeCount(tone, favor !== undefined))}>
             Another one
           </button>
-          <button className="btn primary" onClick={send}>
-            {canShare() ? "Send…" : "Copy"}
-          </button>
+          {direct ? (
+            <button
+              className="btn primary"
+              data-feel="none"
+              disabled={sending || !text.trim()}
+              onClick={sendStraight}
+            >
+              {sending ? "Sending…" : "Send"}
+            </button>
+          ) : (
+            <button className="btn primary" onClick={send}>
+              {canShare() ? "Send…" : "Copy"}
+            </button>
+          )}
         </div>
+        {direct && (
+          <button className="btn ghost" onClick={() => setByText(true)}>
+            Send it as a text instead
+          </button>
+        )}
       </div>
     </Modal>
   );

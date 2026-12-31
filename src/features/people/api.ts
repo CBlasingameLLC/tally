@@ -2,6 +2,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../../db/db";
 import type { Person } from "../../db/models";
 import { deleteDebts } from "../debts/api";
+import { closeInboxes } from "../mail";
 import { removeFromDraftSplits } from "../splits/api";
 import { hasTripActivity, removeTripParticipant } from "../trips/api";
 
@@ -58,5 +59,9 @@ export async function deletePerson(id: number): Promise<void> {
   await db.favors.where("personId").equals(id).delete();
   await db.repeats.where("personId").equals(id).delete();
   await removeFromDraftSplits(id);
+  await db.mail.where("personId").equals(id).delete();
+  const person = await db.people.get(id);
   await db.people.delete(id);
+  // Not waited for: iCloud can be slow, and they're already gone from here.
+  if (person) void closeInboxes(person);
 }
