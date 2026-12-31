@@ -3,7 +3,7 @@
 // never "my" blue or "their" orange.
 
 import handsSvg from "../assets/hands.svg?raw";
-import { describeExtras } from "../lib/deal";
+import { describeExtras, offerHeading } from "../lib/deal";
 import { formatMoneyBrief } from "../lib/format";
 import { splitTotalCents } from "../lib/split";
 import type { ShareMessage } from "../lib/messages";
@@ -43,12 +43,7 @@ export function bubbleWords(message: ShareMessage, pickedNames = ""): BubbleWord
           summary: `No deal on ${amount}${what}`,
         };
       }
-      const over =
-        message.round > 1
-          ? `${name} countered`
-          : message.senderLends
-            ? `${name} can spot you`
-            : `${name} wants to borrow`;
+      const over = offerHeading(message);
       return {
         over,
         big: amount,

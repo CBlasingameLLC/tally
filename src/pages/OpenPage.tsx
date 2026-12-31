@@ -21,7 +21,7 @@ import { useSettings } from "../features/settings";
 import { receivePicks } from "../features/splits/api";
 import { APP_NAME, APP_SCHEME } from "../lib/brand";
 import { isNativePlatform } from "../lib/platform";
-import { describeExtras } from "../lib/deal";
+import { describeExtras, offerHeading } from "../lib/deal";
 import { formatDate, formatMoney, formatMoneyBrief } from "../lib/format";
 import {
   decodeMessage,
@@ -152,11 +152,7 @@ function OpenDeal({ message }: { message: DealMessage }) {
       <Hero
         over={
           offer
-            ? message.round > 1
-              ? `${name} countered`
-              : message.senderLends
-                ? `${name} can spot you`
-                : `${name} wants to borrow`
+            ? offerHeading(message)
             : agreed
               ? `${name} shook on it`
               : `${name} walked away`

@@ -152,9 +152,31 @@ export function outgoingDealMessage(deal: DealState, me: Sender): DealMessage | 
 // ---------- Wording ----------
 
 function interestText(terms: DealTerms): string {
-  return terms.interestType === "none"
-    ? "no interest"
-    : `${formatPercent(terms.interestRate ?? 0)} interest`;
+  if (terms.interestType === "none") return "no interest";
+  const rate = `${formatPercent(terms.interestRate ?? 0)} interest`;
+  // Interest that's already been running has to say so before anyone agrees.
+  return terms.startDate === undefined ? rate : `${rate} since ${formatDate(terms.startDate)}`;
+}
+
+/** Only a tab that was already written down has a start date (proposeDebt). */
+function startText(terms: DealTerms): string[] {
+  return terms.startDate === undefined || terms.interestType !== "none"
+    ? []
+    : [`on the tab since ${formatDate(terms.startDate)}`];
+}
+
+/** Who's offering what, to go above or before the amount. */
+export function offerHeading({
+  from: { name },
+  round,
+  senderLends,
+  terms,
+}: Pick<DealMessage, "from" | "round" | "senderLends" | "terms">): string {
+  if (round > 1) return `${name} countered`;
+  if (terms.startDate !== undefined) {
+    return senderLends ? `${name} says you owe` : `${name} says they owe you`;
+  }
+  return senderLends ? `${name} can spot you` : `${name} wants to borrow`;
 }
 
 /** Terms as short facts: "$60.00", "no interest", "back by Jan 5, 2027". */
@@ -163,6 +185,7 @@ export function describeTerms(terms: DealTerms): string[] {
     formatMoney(terms.amountCents, terms.currency),
     interestText(terms),
     ...(terms.dueDate ? [`back by ${formatDate(terms.dueDate)}`] : ["no deadline"]),
+    ...startText(terms),
     ...(terms.perk ? [`plus: ${terms.perk}`] : []),
   ];
 }
@@ -170,7 +193,7 @@ export function describeTerms(terms: DealTerms): string[] {
 /** Everything about the terms besides the amount, for showing next to it. */
 export function describeExtras(terms: DealTerms): string[] {
   const extras = [
-    ...(terms.interestType === "none" ? [] : [interestText(terms)]),
+    ...(terms.interestType === "none" ? startText(terms) : [interestText(terms)]),
     ...(terms.dueDate ? [`back by ${formatDate(terms.dueDate)}`] : []),
     ...(terms.perk ? [`plus: ${terms.perk}`] : []),
   ];
@@ -192,6 +215,7 @@ export function describeChanges(before: DealTerms, after: DealTerms): string[] {
     const by = (t: DealTerms) => (t.dueDate ? formatDate(t.dueDate) : "no deadline");
     changes.push(`${by(before)} → ${by(after)}`);
   }
+  if (before.startDate !== after.startDate) changes.push(...startText(after));
   if (before.perk !== after.perk) {
     changes.push(after.perk ? `plus: ${after.perk}` : `without: ${before.perk}`);
   }

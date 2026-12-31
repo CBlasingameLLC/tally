@@ -81,7 +81,7 @@ Two phones stay in step by **sending each other links**. There is no relay, and 
 - `spitshake://open/<code>` opens the same message in the app; Swift hands the path to `features/native.ts#goTo`, which allows only `unlock` and `open/tab1-…`.
 - `lib/shareLink.ts`: on the web the link points at the page's own origin. The iPhone builds have no public address, so `.env.native` and `.env.imessage` set `VITE_SHARE_URL` (the site on Cloudflare, which `wrangler.jsonc` describes); without it, messages carry a code to paste under + → Open a link.
 
-**Deals** (`lib/deal.ts`, `features/deals`) are negotiations: rounds of terms, whose move it is, then agreed or declined. They touch **no balance** until both sides agree, then become an ordinary `Debt`. An existing debt can be put to the other person (`proposeDebt`) as long as it has no payments yet.
+**Deals** (`lib/deal.ts`, `features/deals`) are negotiations: rounds of terms, whose move it is, then agreed or declined. They touch **no balance** until both sides agree, then become an ordinary `Debt`. An existing debt can be put to the other person (`proposeDebt`) as long as it has no payments yet. Only those carry `terms.startDate`, and every place that spells out terms has to say it: interest may already have been running.
 
 **Payments on an agreed debt** wait: the payer's is saved as `pending` (not counted) until the lender's reply comes back. The app can't see Venmo or a bank, so "it went through" always means the person who's owed said so.
 
