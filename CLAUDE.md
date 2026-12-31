@@ -227,7 +227,7 @@ Unit tests cover the pure libs. `tests/db.test.ts` runs the feature modules agai
 
 For UI/flow changes, also drive the real app: `npm run preview`, then exercise it in headless Chromium at phone width (390px). For anything shared, use **two browser contexts** as two phones and pass the actual link between them. IndexedDB persists per-origin, so use a fresh browser context for a clean slate.
 
-In the macOS job, the Simulator sometimes stops drawing while the test driver is attached: the recording freezes and a tap seems to do nothing. 46 launches without the driver never did it. Check the recording before hunting for a bug, and re-run. The job uses an iOS 26.2 Simulator because the pretend App Store doesn't answer on 26.4. Its screenshots are where `docs/app-store/imessage/` comes from.
+In the macOS job, the Simulator sometimes stops drawing while the test driver is attached: the recording freezes and a tap seems to do nothing. 46 launches without the driver never did it. Check the recording before hunting for a bug, and re-run. Don't let a test sit idle for minutes (waiting out a timeout for something that usually isn't there): one of the failures came right after such a wait. The job uses an iOS 26.2 Simulator because the pretend App Store doesn't answer on 26.4. Its screenshots are where `docs/app-store/imessage/` comes from.
 
 The iPhone side can be driven in Chromium too: give the page a `window.Capacitor.nativePromise` that answers like `PhonePlugin.swift`, or a `window.webkit.messageHandlers.host` that answers like `MessagesViewController.swift`. That covers everything but the Swift, which only a Mac can run.
 
