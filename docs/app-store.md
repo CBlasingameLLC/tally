@@ -288,14 +288,15 @@ apps' names aren't allowed.
 | What's New | Not shown for a first version |
 | Release | **Manually release this version** |
 
-Apple says the support page must lead to real contact information. Ours points to
-GitHub issues; an email address there is safer, and `public/support.html` is the
-file to edit.
+Apple says the support page must lead to real contact information. Ours gives
+`spitshake@outlook.com`, and so does the privacy policy. It's an Outlook alias, so
+pick it in the From field when you answer, or the reply shows your main address.
 
 ### App review information
 
 - **Sign-in required:** off.
-- **Contact:** your name, email, and phone number starting with `+1`.
+- **Contact:** your name, `spitshake@outlook.com`, and your phone number starting
+  with `+1`. Only Apple sees these.
 - **Notes:**
 
 ```text

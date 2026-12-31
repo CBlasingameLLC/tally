@@ -100,6 +100,13 @@ describe("the iPhone project", () => {
     expect(sounds.sort()).toEqual(Object.keys(FEELS).sort());
   });
 
+  it("gives one support address on every page and in the App Store guide", () => {
+    const [help] = all(read("public/support.html"), /mailto:([^"?]+)"/g);
+    expect(help).toMatch(/^[^@\s]+@[^@\s]+\.\w+$/);
+    expect(all(read("public/privacy.html"), /mailto:([^"?]+)"/g)).toEqual([help]);
+    expect(read("docs/app-store.md")).toContain(help);
+  });
+
   it("sends links from the app and from Messages to the same website", () => {
     const address = (file: string) => read(file).match(/^VITE_SHARE_URL=(.+)$/m)?.[1];
     const worker = read("wrangler.jsonc").match(/"name": "(.+)"/)?.[1];
