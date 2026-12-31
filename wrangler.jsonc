@@ -3,5 +3,7 @@
 {
   "name": "app",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./dist" }
+  "assets": { "directory": "./dist" },
+  // Required for the preview Cloudflare builds of each branch.
+  "previews": {}
 }
