@@ -9,30 +9,19 @@ import {
   makeInvite,
   unblock,
 } from "../features/mail";
+import { stepAwayFrom, stepOutPlan } from "../features/trips/shared";
 import { APP_NAME, SUPPORT_EMAIL } from "../lib/brand";
 import { nativeExtras } from "../lib/platform";
 import { firstName } from "../lib/who";
 import { Modal } from "./Modal";
 import { ShareSheet } from "./ShareSheet";
 
-/** On a friend's page until we're connected: skip the links from here on. */
-export function ConnectCard({ person }: { person: Person }) {
+/** Makes the invite and opens the sheet that sends it. */
+export function useInvite(person: Person) {
   const [inviting, setInviting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const name = firstName(person.name);
-  if (!canConnect() || isConnected(person)) return null;
-
-  if (person.blocked) {
-    return (
-      <section className="card connect">
-        <p>You blocked {name}. Nothing they send opens here.</p>
-        <button className="btn block" onClick={() => unblock(person.id!)}>
-          Unblock {name}
-        </button>
-      </section>
-    );
-  }
 
   async function invite() {
     setBusy(true);
@@ -45,6 +34,36 @@ export function ConnectCard({ person }: { person: Person }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  const sheet = inviting && person.invite && (
+    <ShareSheet
+      title={`Invite ${name}`}
+      hint={`It works once, for whoever opens it first, so send it to ${name} and not a group.`}
+      text={`${name}, let's keep our tab on ${APP_NAME}. Tap to connect:`}
+      message={(me) => inviteMessage(person, me)}
+      onSent={() => void nativeExtras()?.mail.askForAlerts()}
+      onClose={() => setInviting(false)}
+    />
+  );
+  return { invite, busy, error, sheet };
+}
+
+/** On a friend's page until we're connected: skip the links from here on. */
+export function ConnectCard({ person }: { person: Person }) {
+  const { invite, busy, error, sheet } = useInvite(person);
+  const name = firstName(person.name);
+  if (!canConnect() || isConnected(person)) return null;
+
+  if (person.blocked) {
+    return (
+      <section className="card connect">
+        <p>You blocked {name}. Nothing they send opens here.</p>
+        <button className="btn block" onClick={() => unblock(person.id!)}>
+          Unblock {name}
+        </button>
+      </section>
+    );
   }
 
   return (
@@ -74,16 +93,7 @@ export function ConnectCard({ person }: { person: Person }) {
           </button>
         )}
       </div>
-      {inviting && person.invite && (
-        <ShareSheet
-          title={`Invite ${name}`}
-          hint={`It works once, for whoever opens it first, so send it to ${name} and not a group.`}
-          text={`${name}, let's keep our tab on ${APP_NAME}. Tap to connect:`}
-          message={(me) => inviteMessage(person, me)}
-          onSent={() => void nativeExtras()?.mail.askForAlerts()}
-          onClose={() => setInviting(false)}
-        />
-      )}
+      {sheet}
     </section>
   );
 }
@@ -154,9 +164,17 @@ function ConnectionSheet({ person, onClose }: { person: Person; onClose: () => v
           className="btn danger block"
           data-feel="nope"
           onClick={async () => {
-            if (!confirm(`Block ${name}? Nothing they send will open here, links included.`)) return;
+            const groups = await stepOutPlan(person.id!);
+            const about = groups.length > 0 ? ` ${groups.join(" ")}` : "";
+            if (!confirm(`Block ${name}? Nothing they send will open here, links included.${about}`)) {
+              return;
+            }
             await block(person.id!);
             onClose();
+            // Only after they're blocked, so a bad connection can't get in the way.
+            stepAwayFrom(person.id!).catch((err) =>
+              alert(err instanceof Error ? err.message : "A group you share didn't answer. Try again."),
+            );
           }}
         >
           Block {name}

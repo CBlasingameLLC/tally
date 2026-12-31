@@ -22,6 +22,7 @@ import {
 } from "../features/payments/shared";
 import { useSettings } from "../features/settings";
 import { receivePicks } from "../features/splits/api";
+import { collectRooms, joinTrip, whoIsWho } from "../features/trips/shared";
 import { paymentTold } from "../features/untold";
 import { APP_NAME, APP_SCHEME } from "../lib/brand";
 import { isNativePlatform, nativeExtras, visitorDevice } from "../lib/platform";
@@ -38,7 +39,9 @@ import {
   type Sender,
   type ShareMessage,
   type SplitMessage,
+  type TripMessage,
 } from "../lib/messages";
+import { isShared } from "../lib/room";
 import { firstName, sameFirstName } from "../lib/who";
 import { Art } from "../components/Art";
 import { feel } from "../lib/feel";
@@ -100,6 +103,8 @@ function Opened({ message }: { message: ShareMessage }) {
       return <OpenInvite message={message} />;
     case "nudge":
       return <OpenNudge message={message} />;
+    case "trip":
+      return <OpenGroup message={message} />;
   }
 }
 
@@ -671,6 +676,8 @@ function OpenInvite({ message }: { message: FriendMessage }) {
       feel("deal");
       navigate(`/person/${personId}`, { replace: true });
       void nativeExtras()?.mail.askForAlerts();
+      // They may be waiting to get into a group of mine.
+      void collectRooms();
     } catch (err) {
       setError(err instanceof Error ? err.message : "iCloud didn't answer. Try again.");
       setBusy(false);
@@ -724,6 +731,133 @@ function OpenInvite({ message }: { message: FriendMessage }) {
               This one's for {isFor}. If that's not you, leave it be: it only works once.
             </p>
           )}
+        </>
+      )}
+    </Frame>
+  );
+}
+
+/** A connected friend wants me in their group. Nothing of it is on this phone
+ *  until I say yes. */
+function OpenGroup({ message }: { message: TripMessage }) {
+  const navigate = useNavigate();
+  const done = useDone();
+  const [same, setSame] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const found = useLiveQuery(async () => {
+    const sender = await findSender(message.from);
+    const mine = await db.trips.where("uid").equals(message.tripUid).first();
+    return { sender, mine, others: sender ? await whoIsWho(message, sender) : [] };
+  }, [message]);
+  if (!found) return null;
+
+  const { sender, mine, others } = found;
+  const name = firstName(sender?.name ?? message.from.name);
+  if (mine && isShared(mine)) {
+    return (
+      <Notice title="You're already in">
+        <Link className="btn primary link-btn" to={`/group/${mine.id}`} replace>
+          Open {mine.name}
+        </Link>
+      </Notice>
+    );
+  }
+
+  async function join() {
+    setBusy(true);
+    setError("");
+    try {
+      const picked = others.flatMap((o) => (o.maybe && same.has(o.mid) ? [[o.mid, o.maybe.id!] as const] : []));
+      const id = await joinTrip(message, sender!, new Map(picked));
+      await done();
+      feel("deal");
+      navigate(`/group/${id}`, { replace: true });
+      void nativeExtras()?.mail.askForAlerts();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "iCloud didn't answer. Try again.");
+      setBusy(false);
+    }
+  }
+
+  const toggle = (mid: string) =>
+    setSame((now) => {
+      const next = new Set(now);
+      if (!next.delete(mid)) next.add(mid);
+      return next;
+    });
+
+  return (
+    <Frame title={APP_NAME} tone="go" appOnly>
+      <Hero
+        over={`${name} added you to`}
+        net={message.name}
+        sub="Everyone in it adds what they paid for, and it works out who owes who."
+      >
+        <Art name="hands" className="hero-art small" />
+      </Hero>
+      {!isConnected(sender) ? (
+        <p className="hint" style={{ textAlign: "center" }}>
+          {canConnect()
+            ? `Connect with ${name} first, and ask for a new invite.`
+            : `Shared groups are in the ${APP_NAME} iPhone app.`}
+        </p>
+      ) : (
+        <>
+          <div className="section-title">Who's in it</div>
+          <div className="list">
+            {others.map(({ mid, name: called, person, maybe }) => (
+              <div className="row still" key={mid}>
+                <span className="avatar">{called[0]?.toUpperCase()}</span>
+                <span className="grow">
+                  <span className="title">{person?.name ?? called}</span>
+                  <br />
+                  <span className="meta">
+                    {person
+                      ? "On your list already"
+                      : maybe
+                        ? `Is that your ${maybe.name}?`
+                        : "New to you"}
+                  </span>
+                </span>
+                {maybe && (
+                  <button
+                    type="button"
+                    className={`chip ${same.has(mid) ? "active" : ""}`}
+                    aria-pressed={same.has(mid)}
+                    onClick={() => toggle(mid)}
+                  >
+                    {same.has(mid) ? "Same one" : "Yes, same"}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="stack">
+            <button className="btn ink big block" data-feel="none" disabled={busy} onClick={join}>
+              {busy ? "Going in…" : "I'm in"}
+            </button>
+            <button
+              className="btn ghost"
+              data-feel="nope"
+              disabled={busy}
+              onClick={async () => {
+                await done();
+                navigate("/", { replace: true });
+              }}
+            >
+              No thanks
+            </button>
+          </div>
+          <p className="hint" style={{ textAlign: "center" }}>
+            Everyone in the group sees what you add. Your other tabs stay between you and each
+            friend.
+          </p>
         </>
       )}
     </Frame>

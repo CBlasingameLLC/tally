@@ -147,16 +147,26 @@ export interface SuggestedSettlement {
  * debtor with the largest creditor until everyone nets to zero. This is a
  * display simplification on top of the raw per-expense debts — it never
  * replaces them as the source of truth.
+ *
+ * `nameOf` decides ties. In a shared group, ids differ from phone to phone, so
+ * it has to be something that doesn't (lib/room.ts#settleUp).
  */
-export function simplifyDebts(nets: ParticipantNet[]): SuggestedSettlement[] {
+export function simplifyDebts(
+  nets: ParticipantNet[],
+  nameOf: (participantId: number) => string = (id) => String(id).padStart(12, "0"),
+): SuggestedSettlement[] {
+  const biggestFirst = (
+    a: { participantId: number; cents: number },
+    b: { participantId: number; cents: number },
+  ) => b.cents - a.cents || (nameOf(a.participantId) < nameOf(b.participantId) ? -1 : 1);
   const debtors = nets
     .filter((n) => n.netCents < 0)
     .map((n) => ({ participantId: n.participantId, cents: -n.netCents }))
-    .sort((a, b) => b.cents - a.cents);
+    .sort(biggestFirst);
   const creditors = nets
     .filter((n) => n.netCents > 0)
     .map((n) => ({ participantId: n.participantId, cents: n.netCents }))
-    .sort((a, b) => b.cents - a.cents);
+    .sort(biggestFirst);
 
   const settlements: SuggestedSettlement[] = [];
   let i = 0;

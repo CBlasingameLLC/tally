@@ -2,6 +2,7 @@
 // my phone the moment I do it, and in the trip's room a few seconds later
 // (features/courier.ts), so it can be taken back until then.
 
+import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../../db/db";
 import {
   ME_ID,
@@ -11,8 +12,9 @@ import {
   type TripSettlement,
 } from "../../db/models";
 import { nativeExtras, type RoomLetter, type Rooms } from "../../lib/platform";
-import { encodeEntry, entryWords, memberFor, type RoomEntry } from "../../lib/room";
+import { decodeEntry, encodeEntry, entryWords, memberFor, type RoomEntry } from "../../lib/room";
 import { newUid } from "../../lib/uid";
+import { clip } from "../../lib/wire";
 
 export function rooms(): Rooms {
   const extras = nativeExtras();
@@ -39,6 +41,16 @@ export async function noteOut(
   // Added and taken off again before anyone heard about it.
   else if (kind === "gone" && !waiting.before) await db.tripOut.delete(waiting.id!);
   else await db.tripOut.update(waiting.id!, news);
+}
+
+/** Which expenses and payments have news that couldn't be delivered, by `uid`.
+ *  `failed` is what the courier has given up on for now. */
+export function useNotSent(tripId: number, failed: ReadonlySet<string>): ReadonlySet<string> {
+  const waiting = useLiveQuery(
+    () => db.tripOut.where("tripId").equals(tripId).toArray(),
+    [tripId],
+  );
+  return new Set(waiting?.filter((o) => failed.has(o.key)).map((o) => o.uid));
 }
 
 /** Put it back how it was. Absent for the ones there's nothing to undo about. */
@@ -72,17 +84,20 @@ export function expenseEntry(trip: Trip, e: TripExpense): RoomEntry {
   return {
     kind: "expense",
     uid: e.uid!,
-    what: e.description,
+    what: clip(e.description, 120) || "Expense",
     cents: e.totalCents,
     paidBy: mid(e.paidByParticipantId),
     date: e.date,
     mode: e.splitMode,
     parts: e.splits.map((s) => ({ mid: mid(s.participantId), cents: s.amountCents })),
-    items: e.items?.map((i) => ({
-      what: i.description,
-      cents: i.amountCents,
-      mids: i.participantIds.map(mid),
-    })),
+    // Free ones are left out. The shares above are what count.
+    items: e.items
+      ?.filter((i) => i.amountCents > 0)
+      .map((i) => ({
+        what: clip(i.description, 120) || "Item",
+        cents: i.amountCents,
+        mids: i.participantIds.map(mid),
+      })),
     taxCents: e.taxCents,
     tipCents: e.tipCents,
     discountCents: e.discountCents,
@@ -97,17 +112,17 @@ export function paidEntry(trip: Trip, s: TripSettlement): RoomEntry {
     to: memberFor(trip, s.toParticipantId)!.mid,
     cents: s.amountCents,
     date: s.date,
-    note: s.note,
+    note: (s.note && clip(s.note, 280)) || undefined,
   };
 }
 
 export const rosterEntry = (trip: Trip): RoomEntry => ({
   kind: "roster",
-  name: trip.name,
+  name: clip(trip.name, 120) || "Group",
   currency: trip.currency,
   members: trip.members!.map(({ mid, name, account, phone, left }) => ({
     mid,
-    name,
+    name: clip(name, 60) || "Someone",
     account,
     phone,
     ...(left && { left }),
@@ -115,9 +130,16 @@ export const rosterEntry = (trip: Trip): RoomEntry => ({
 });
 
 export function letterFor(trip: Trip, entry: RoomEntry, key: string, before?: Before): RoomLetter {
+  const code = encodeEntry(entry);
+  // What the others couldn't read they'd leave out, and their numbers would
+  // come out different from mine.
+  if (!decodeEntry(code)) {
+    const what = entry.kind === "expense" ? `"${entry.what}"` : "Something in this group";
+    throw new Error(`${what} can't be shared. Check its amount and its date.`);
+  }
   return {
     key,
-    code: encodeEntry(entry),
+    code,
     ...entryWords(entry, trip, myMid(trip)!, before),
   };
 }

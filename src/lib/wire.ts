@@ -133,6 +133,16 @@ export const readDate = (v: unknown) => readInt(v, 946_684_800_000, 4_102_444_80
 export const readDescription = (v: unknown) => readText(v, 120);
 export const readNote = (v: unknown) => readText(v, 280);
 
+/** Cut to what the other phone will take. Anything longer it would throw out
+ *  whole, and nobody would know. */
+export const clip = (text: string, max: number): string =>
+  text
+    .trim()
+    .slice(0, max)
+    // Half an emoji.
+    .replace(/[\uD800-\uDBFF]$/, "")
+    .trim();
+
 /** Only ever iCloud's own links: this one gets opened by the phone. */
 export function readICloudLink(value: unknown): string {
   const url = new URL(readText(value, 600));

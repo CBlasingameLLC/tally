@@ -18,6 +18,7 @@ import {
   ownerOf,
   paymentCounts,
 } from "../../lib/room";
+import { unreadIn } from "../../lib/thread";
 import { newUid } from "../../lib/uid";
 import { usePeople } from "../people/api";
 import { myMid, noteOut } from "./out";
@@ -25,10 +26,8 @@ import {
   expenseLedgerEntries,
   participantNetCents,
   settlementLedgerEntry,
-  simplifyDebts,
   type LedgerEntry,
   type ParticipantNet,
-  type SuggestedSettlement,
 } from "../../lib/tripSplit";
 
 export interface ParticipantOption {
@@ -127,27 +126,65 @@ export async function ledgerEntriesForTrip(tripId: number): Promise<LedgerEntry[
 }
 
 /** Every participant's net position within a trip (+ = owed to them). */
+export async function tripNets(trip: Trip): Promise<ParticipantNet[]> {
+  const entries = await ledgerEntriesForTrip(trip.id!);
+  return trip.participantIds.map((participantId) => ({
+    participantId,
+    netCents: participantNetCents(entries, participantId),
+  }));
+}
+
 export function useTripParticipantNets(
   tripId: number | undefined,
 ): ParticipantNet[] | undefined {
   return useLiveQuery(async () => {
-    if (tripId === undefined) return [];
-    const trip = await db.trips.get(tripId);
-    if (!trip) return [];
-    const entries = await ledgerEntriesForTrip(tripId);
-    return trip.participantIds.map((participantId) => ({
-      participantId,
-      netCents: participantNetCents(entries, participantId),
-    }));
+    const trip = tripId === undefined ? undefined : await db.trips.get(tripId);
+    return trip ? tripNets(trip) : [];
   }, [tripId]);
 }
 
-/** Minimum-transaction settle-up suggestions for a trip. */
-export function useTripSuggestedSettlements(
-  tripId: number | undefined,
-): SuggestedSettlement[] | undefined {
-  const nets = useTripParticipantNets(tripId);
-  return nets ? simplifyDebts(nets) : undefined;
+/** Payments someone says they made to me in a shared trip, which don't count
+ *  until I say they reached me. */
+export function useToConfirm(
+  tripId?: number,
+): { trip: Trip; payment: TripSettlement }[] | undefined {
+  return useLiveQuery(async () => {
+    const trips = await db.trips
+      .filter((t) => t.members !== undefined && (tripId === undefined || t.id === tripId))
+      .toArray();
+    const waiting = await Promise.all(
+      trips.map(async (trip) =>
+        (await db.tripSettlements.where("tripId").equals(trip.id!).toArray())
+          .filter((p) => p.toParticipantId === ME_ID && !paymentCounts(trip, p))
+          .map((payment) => ({ trip, payment })),
+      ),
+    );
+    return waiting.flat();
+  }, [tripId]);
+}
+
+/** How much the others have done in a trip since I last looked at it. */
+export function useUnread(tripId: number | undefined): number {
+  return (
+    useLiveQuery(async () => {
+      const trip = tripId === undefined ? undefined : await db.trips.get(tripId);
+      if (!trip?.members) return 0;
+      const expenses = await db.tripExpenses.where("tripId").equals(tripId!).toArray();
+      const payments = await db.tripSettlements.where("tripId").equals(tripId!).toArray();
+      return unreadIn(trip, [...expenses, ...payments]);
+    }, [tripId]) ?? 0
+  );
+}
+
+/** I'm looking at it now. */
+export async function markTripSeen(
+  trip: Trip,
+  rows: Pick<TripExpense, "sentAt">[],
+): Promise<void> {
+  const newest = Math.max(0, ...rows.map((r) => r.sentAt ?? 0));
+  if (trip.members && newest > (trip.seenAt ?? 0)) {
+    await db.trips.update(trip.id!, { seenAt: newest });
+  }
 }
 
 export interface TripActivity {

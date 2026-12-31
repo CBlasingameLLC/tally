@@ -18,24 +18,27 @@ import {
   deleteTripSettlement,
   ledgerEntriesForTrip,
   removeTripParticipant,
+  tripNets,
   updateTrip,
   updateTripExpense,
 } from "../src/features/trips/api";
-import { undoOut } from "../src/features/trips/out";
+import { sendOut, undoOut } from "../src/features/trips/out";
 import {
   collectRooms,
   inviteAgain,
+  inviteNow,
   joinTrip,
   leaveTrip,
   shareTrip,
   stepAwayFrom,
+  stepOutPlan,
   takeOut,
   thisIs,
   whoIsWho,
 } from "../src/features/trips/shared";
 import { mailLine } from "../src/lib/mailLine";
 import { decodeMessage, type TripMessage } from "../src/lib/messages";
-import { encodeEntry, paymentCounts, type RoomEntry } from "../src/lib/room";
+import { encodeEntry, memberFor, paymentCounts, settleUp, type RoomEntry } from "../src/lib/room";
 import { equalSplit, participantNetCents } from "../src/lib/tripSplit";
 import { Cloud } from "./cloud";
 import { connect, deliver, person, Phone } from "./phone";
@@ -209,7 +212,7 @@ describe("anyone can add", () => {
     await allAgree({ Cayl: -4000, Gabe: -1000, Sam: 5000 });
     // Gabe and Sam never connected with each other, and it still adds up.
     await gabe.use(async () => {
-      expect((await personNets(await idOf("Sam")))[0].netCents).toBe(-2000);
+      expect((await personNets(await idOf("Sam")))[0].netCents).toBe(-1000);
     });
   });
 
@@ -279,6 +282,49 @@ describe("anyone can add", () => {
         ["Steak", [ME_ID]],
       ]);
     });
+  });
+});
+
+describe("things people really type", () => {
+  beforeEach(shared);
+
+  it("keeps every phone on the same numbers, however long the words are", async () => {
+    // Cut in the middle of an emoji, if you count the way computers do.
+    const long = `${"a".repeat(119)}🌮 and more`;
+    await cayl.use(async () => {
+      await updateTrip((await trip()).id!, { name: long });
+      await spend(long, 3000);
+      await spend("   ", 600);
+      await deliver();
+    });
+    await gabe.open();
+    await gabe.use(async () => {
+      const it = await trip();
+      expect(it.name).toBe("a".repeat(119));
+      const [taco, blank] = await db.tripExpenses.orderBy("id").toArray();
+      expect([taco.description, blank.description]).toEqual(["a".repeat(119), "Expense"]);
+      await addTripSettlement(it.id!, ME_ID, await idOf("Cayl"), 1200, Date.now(), "z".repeat(500));
+      await deliver();
+    });
+    await cayl.open();
+    await cayl.use(async () => {
+      const [payment] = await db.tripSettlements.toArray();
+      expect(payment.note).toHaveLength(280);
+      await confirmTripSettlement(payment.id!);
+      await deliver();
+    });
+    await allAgree({ Cayl: 1200, Gabe: 0, Sam: -1200 });
+  });
+
+  it("says so when there's no way to send something", async () => {
+    await cayl.use(async () => {
+      const it = await trip();
+      const id = await spend("A whole island", 30_000_000_000);
+      const [out] = await db.tripOut.toArray();
+      await expect(sendOut(it, out)).rejects.toThrow('"A whole island" can\'t be shared');
+      await deleteTripExpense(id);
+    });
+    await allAgree({ Cayl: 0, Gabe: 0, Sam: 0 });
   });
 });
 
@@ -406,6 +452,43 @@ describe("paying up", () => {
       await deliver();
     });
     await allAgree({ Cayl: 30000, Gabe: 0, Sam: -30000 });
+  });
+
+  it("leaves nothing between friends once the group is even", async () => {
+    // Paying whoever the list says, which isn't always whoever bought it.
+    const rows = async () => {
+      const it = await trip();
+      return settleUp(it, await tripNets(it));
+    };
+    await sam.use(async () => {
+      await spend("Tacos", 6000);
+      await deliver();
+    });
+    for (const phone of everyone) await phone.open();
+    for (const phone of [...everyone, ...everyone]) {
+      await phone.open();
+      await phone.use(async () => {
+        const it = await trip();
+        for (const p of await db.tripSettlements.toArray()) {
+          if (p.toParticipantId === ME_ID && !paymentCounts(it, p)) await confirmTripSettlement(p.id!);
+        }
+        for (const s of await rows()) {
+          if (s.fromParticipantId === ME_ID) {
+            await addTripSettlement(it.id!, ME_ID, s.toParticipantId, s.amountCents);
+          }
+        }
+        await deliver();
+      });
+    }
+    await allAgree({ Cayl: 0, Gabe: 0, Sam: 0 });
+    for (const phone of everyone) {
+      await phone.use(async () => {
+        expect(await rows()).toEqual([]);
+        for (const p of await db.people.toArray()) {
+          expect((await personNets(p.id!))[0].netCents, `${phone.owner} and ${p.name}`).toBe(0);
+        }
+      });
+    }
   });
 
   it("comes off when it never showed up", async () => {
@@ -758,6 +841,35 @@ describe("coming and going", () => {
     await allAgree(cabo);
   });
 
+  it("invites somebody again, and says when that didn't work", async () => {
+    const it_ = await cayl.use(trip);
+    const { mid } = await cayl.use(async () => memberFor(it_, await idOf("Sam"))!);
+    cloud.down = true;
+    await cayl.use(async () => {
+      await expect(inviteAgain(it_, mid)).rejects.toThrow("didn't go through");
+    });
+    cloud.down = false;
+    await cayl.use(() => inviteNow(it_.id!, mid));
+    await join(sam);
+    await sam.use(async () => {
+      await spend("Tacos", 3000);
+      await deliver();
+    });
+    await allAgree({ Cayl: -2000, Gabe: 1000, Sam: 1000 });
+  });
+
+  it("says what blocking someone does before it does it", async () => {
+    expect(await cayl.use(async () => stepOutPlan(await idOf("Sam")))).toEqual([
+      "They'll be out of Cabo.",
+    ]);
+    expect(await gabe.use(async () => stepOutPlan(await idOf("Cayl")))).toEqual([
+      "You'll leave Cabo.",
+    ]);
+    expect(await gabe.use(async () => stepOutPlan(await idOf("Sam")))).toEqual([
+      "You'll both still be in Cabo, since someone else started it.",
+    ]);
+  });
+
   it("steps away from somebody who's been blocked", async () => {
     await cayl.use(async () => stepAwayFrom(await idOf("Sam")));
     await sam.open();
@@ -795,6 +907,11 @@ describe("whatever order it all happens in", () => {
           .map((id) => [mid(id), participantNetCents(entries, id)])
           .sort(),
       ),
+      settle: settleUp(await trip(), await tripNets(await trip())).map((s) => [
+        mid(s.fromParticipantId),
+        mid(s.toParticipantId),
+        s.amountCents,
+      ]),
     }));
   };
 

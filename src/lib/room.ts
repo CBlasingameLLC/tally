@@ -34,6 +34,7 @@ import {
   readUid,
   unpack,
 } from "./wire";
+import { simplifyDebts, type ParticipantNet, type SuggestedSettlement } from "./tripSplit";
 import { firstName } from "./who";
 
 /** One person in the trip, as whoever started it lists them. */
@@ -250,6 +251,16 @@ export function paymentCounts(
   // phone comes to the same answer.
   return payment.sentAt !== undefined && payment.sentAt < (to.joinedAt ?? 0);
 }
+
+/** Who pays whom to make everyone even. The same on every phone, and what "you
+ *  owe Gabe" means anywhere a group is counted. */
+export const settleUp = (
+  trip: Pick<Trip, "members">,
+  nets: ParticipantNet[],
+): SuggestedSettlement[] =>
+  trip.members
+    ? simplifyDebts(nets, (id) => memberFor(trip, id)?.mid ?? `~${id}`)
+    : simplifyDebts(nets);
 
 // ---------- What the others get told ----------
 

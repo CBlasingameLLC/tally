@@ -15,6 +15,7 @@ import {
   type TripMember,
   type TripSettlement,
 } from "../../db/models";
+import { listNames } from "../../lib/format";
 import type { TripMessage } from "../../lib/messages";
 import { nativeExtras, type RoomPage } from "../../lib/platform";
 import {
@@ -164,7 +165,7 @@ async function inviteWanted(): Promise<void> {
     }
     await changeMembers(trip.id!, known);
 
-    const { members } = rosterEntry(trip) as Extract<RoomEntry, { kind: "roster" }>;
+    const { members, name, currency } = rosterEntry(trip) as Extract<RoomEntry, { kind: "roster" }>;
     for (const { mid, person } of ready) {
       let { invite, guest } = trip.members!.find((m) => m.mid === mid)!;
       try {
@@ -173,8 +174,7 @@ async function inviteWanted(): Promise<void> {
           ({ link: invite, guest } = made);
           await changeMembers(trip.id!, (m) => (m.mid === mid ? { ...m, invite, guest } : m));
         }
-        const { uid, name, currency } = trip;
-        await sendTo(person, { kind: "trip", from, tripUid: uid!, name, currency, mid, members, room: invite });
+        await sendTo(person, { kind: "trip", from, tripUid: trip.uid!, name, currency, mid, members, room: invite });
         await changeMembers(trip.id!, (m) =>
           m.mid === mid ? { ...m, invite: undefined, wanted: undefined, invitedAt: Date.now() } : m,
         );
@@ -197,16 +197,23 @@ async function changeMembers(
     });
 }
 
+/** Send somebody's invite now, and say so if it doesn't go. */
+export async function inviteNow(tripId: number, mid: string): Promise<void> {
+  await sendInvites();
+  const member = (await db.trips.get(tripId))?.members?.find((m) => m.mid === mid);
+  if (member?.wanted) throw new Error("The invite didn't go through. Try again in a bit.");
+}
+
 /** Ask somebody in the trip again: they never got in, or they left. */
 export async function inviteAgain(trip: Trip, mid: string): Promise<void> {
   const guest = trip.members?.find((m) => m.mid === mid)?.guest;
   await changeMembers(trip.id!, (m) =>
     m.mid === mid
-      ? { ...m, wanted: true, invite: undefined, guest: undefined, joinedAt: undefined }
+      ? { ...m, wanted: true, invite: undefined, guest: undefined, invitedAt: undefined, joinedAt: undefined }
       : m,
   );
   if (guest) await rooms().shutOut({ room: trip.room!, guest }).catch(console.error);
-  await sendInvites();
+  await inviteNow(trip.id!, mid);
 }
 
 /** Take somebody out of my trip. What they were part of still counts. */
@@ -407,15 +414,36 @@ async function endSharing(tripId: number, ended: Trip["ended"]): Promise<void> {
 /** The room was gone when I went to leave something in it. */
 export const roomIsGone = (tripId: number): Promise<void> => endSharing(tripId, "closed");
 
-/** I've blocked someone. They're out of my trips, and I'm out of theirs. In
- *  somebody else's we're both still guests. */
-export async function stepAwayFrom(personId: number): Promise<void> {
-  const trips = await db.trips
+const sharedWith = (personId: number): Promise<Trip[]> =>
+  db.trips
     .where("participantIds")
     .equals(personId)
     .filter((t) => isShared(t))
     .toArray();
-  for (const trip of trips) {
+
+/** What blocking someone would do to the trips we share, in words, so there are
+ *  no surprises. */
+export async function stepOutPlan(personId: number): Promise<string[]> {
+  const mine: string[] = [];
+  const theirs: string[] = [];
+  const others: string[] = [];
+  for (const trip of await sharedWith(personId)) {
+    const isHost = memberFor(trip, personId)?.mid === trip.host;
+    (isHost ? theirs : ownerOf(trip.room) ? others : mine).push(trip.name);
+  }
+  return [
+    ...(mine.length > 0 ? [`They'll be out of ${listNames(mine)}.`] : []),
+    ...(theirs.length > 0 ? [`You'll leave ${listNames(theirs)}.`] : []),
+    ...(others.length > 0
+      ? [`You'll both still be in ${listNames(others)}, since someone else started it.`]
+      : []),
+  ];
+}
+
+/** I've blocked someone. They're out of my trips, and I'm out of theirs. In
+ *  somebody else's we're both still guests. */
+export async function stepAwayFrom(personId: number): Promise<void> {
+  for (const trip of await sharedWith(personId)) {
     const { mid } = memberFor(trip, personId)!;
     if (mid === trip.host) await leaveTrip(trip);
     else if (!ownerOf(trip.room)) await takeOut(trip, mid);
