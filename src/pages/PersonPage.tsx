@@ -17,7 +17,7 @@ import { NudgeSheet } from "../components/NudgeSheet";
 import { BalanceChart } from "../components/BalanceChart";
 import { StatGrid } from "../components/StatGrid";
 import { deletePerson, updatePerson, usePerson } from "../features/people/api";
-import { addDebt, deleteDebt, setDebtStatus, useDebtsForPerson } from "../features/debts/api";
+import { addDebt, closeDebt, deleteDebt, useDebtsForPerson } from "../features/debts/api";
 import { usePaymentsForDebt } from "../features/payments/api";
 import { addReceipt } from "../features/receipts/api";
 import { debtOutstandingCents } from "../lib/debtMath";
@@ -64,7 +64,7 @@ function DebtRow({ debt }: { debt: Debt }) {
       tone: "go",
       onAction: () => {
         if (open) feel("paid");
-        void setDebtStatus(debt.id!, open ? "settled" : "open");
+        void closeDebt(debt.id!, open ? "settled" : "open");
       },
     },
     {

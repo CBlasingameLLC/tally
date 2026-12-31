@@ -7,13 +7,14 @@ import { Modal } from "../components/Modal";
 import { DisclaimerNote } from "../components/Disclaimer";
 import {
   deleteDebt,
-  setDebtStatus,
+  closeDebt,
   updateDebt,
   useDebt,
 } from "../features/debts/api";
 import { db } from "../db/db";
 import type { Debt, DebtDirection, InterestType, Payment } from "../db/models";
-import { AgreementCard, PaymentShareSheet } from "../components/AgreementCard";
+import { AgreementCard } from "../components/AgreementCard";
+import { PaymentSheet } from "../components/TellSheets";
 import { NudgeSheet } from "../components/NudgeSheet";
 import { PaySheet } from "../components/PaySheet";
 import { addSharedPayment } from "../features/payments/shared";
@@ -113,7 +114,7 @@ export function DebtPage() {
   }
 
   async function toggleSettled() {
-    await setDebtStatus(debtId!, debt!.status === "open" ? "settled" : "open");
+    await closeDebt(debtId!, debt!.status === "open" ? "settled" : "open");
   }
 
   return (
@@ -157,7 +158,7 @@ export function DebtPage() {
           </button>
         )}
 
-        <AgreementCard debt={debt} payments={payments} name={firstName} />
+        <AgreementCard debt={debt} payments={payments} person={person} />
 
         <section className="card">
           <div className="section-title">Breakdown</div>
@@ -295,10 +296,10 @@ export function DebtPage() {
         />
       )}
       {telling && (
-        <PaymentShareSheet
+        <PaymentSheet
           debt={debt}
           payment={telling}
-          name={firstName}
+          person={person}
           onClose={() => setTelling(null)}
         />
       )}
@@ -673,7 +674,7 @@ function ForgiveAction({ debtId }: { debtId: number }) {
 
   function start() {
     if (!motionOk()) {
-      setDebtStatus(debtId, "forgiven");
+      closeDebt(debtId, "forgiven");
       return;
     }
     firedRef.current = false;
@@ -683,7 +684,7 @@ function ForgiveAction({ debtId }: { debtId: number }) {
   function onAnimationEnd() {
     if (firedRef.current) return;
     firedRef.current = true;
-    setDebtStatus(debtId, "forgiven");
+    closeDebt(debtId, "forgiven");
   }
 
   if (animating) {

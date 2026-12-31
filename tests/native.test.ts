@@ -5,10 +5,18 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { APP_NAME, APP_SCHEME, UNLOCK_NAME } from "../src/lib/brand";
 import { FEELS } from "../src/lib/feel";
+import { LINK_CARDS } from "../src/lib/linkCards";
 import { iconName, PALETTES } from "../src/lib/palettes";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((m) => m[1]).sort();
+
+describe("the website's link previews", () => {
+  it("have a picture for every kind of link", () => {
+    const pictures = readdirSync(new URL("../public/cards", import.meta.url));
+    expect(pictures.map((f) => f.replace(".png", "")).sort()).toEqual(Object.keys(LINK_CARDS).sort());
+  });
+});
 
 describe("the iPhone project", () => {
   it("goes by the app's name", () => {
@@ -90,6 +98,26 @@ describe("the iPhone project", () => {
       /ALTERNATE_APPICON_NAMES = "(.*)"/,
     )![1];
     expect(built.split(" ").sort()).toEqual(icons);
+  });
+
+  it("has the handshake in every palette for the widgets", () => {
+    const sets = readdirSync(new URL("../native/ios/App/Widgets/Assets.xcassets", import.meta.url));
+    const hands = sets.filter((s) => s.startsWith("hands-")).map((s) => s.slice(6, -9));
+    expect(hands.sort()).toEqual(PALETTES.map((p) => p.id).sort());
+  });
+
+  it("opens every place a widget points, and nothing else", () => {
+    const allowed = read("src/features/native.ts").match(/\/\^\((unlock.*)\)\$\//)![1];
+    const opens = (path: string) => path === "home" || new RegExp(`^(${allowed})$`).test(path);
+    const views = read("native/ios/App/Widgets/Views.swift") + read("native/ios/App/Widgets/Widgets.swift");
+    const fixed = all(views, /appLink\([^)]*"([^"]+)"\)/g);
+    expect(new Set(fixed)).toEqual(new Set(["home", "scan", "deal/new"]));
+    const board = JSON.parse(read("native/ios/App/Widgets/sample-board.json"));
+    const rows = [...board.tabs, ...board.waiting, ...board.friends].map((r) => r.path);
+    for (const path of [...fixed, ...rows]) expect(opens(path), path).toBe(true);
+    for (const path of ["settings", "deal/1?send=1", "open/x", "person/1/../../x"]) {
+      expect(opens(path), path).toBe(false);
+    }
   });
 
   it("knows how to buzz for everything, and has every sound", () => {

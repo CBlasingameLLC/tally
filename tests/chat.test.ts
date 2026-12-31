@@ -12,7 +12,14 @@ import { addDebt } from "../src/features/debts/api";
 import { saveMyName } from "../src/features/identity";
 import { addPerson } from "../src/features/people/api";
 import { createSplit, toggleSplitParticipant, updateSplit } from "../src/features/splits/api";
-import { knownDebts, knownPerson, type ChatEvent, type ChatPerson } from "../src/lib/chat";
+import {
+  EMPTY_SNAPSHOT,
+  knownDebts,
+  knownPerson,
+  mixedUpWith,
+  type ChatEvent,
+  type ChatPerson,
+} from "../src/lib/chat";
 import { isInChat } from "../src/lib/deal";
 import {
   decodeMessage,
@@ -194,6 +201,40 @@ describe("playing back a chat", () => {
     const junk: ChatEvent = { id: "x", dir: "in", code: "tab1-nonsense", person: chat };
     expect(await playChatEvents([junk, event("out", deal(me))])).toBe(1);
     expect(await db.deals.count()).toBe(1);
+  });
+});
+
+describe("a bubble answered by someone else in the group", () => {
+  const jordan: Sender = { uid: "jordannn", name: "Jordan" };
+  const yes = (from: Sender) => deal(from, { action: "accept", senderLends: false, at: T + 9 });
+
+  it("asks when it can tell, whether the offer came from the app or a bubble", async () => {
+    await playChatEvents([event("out", deal(me))]);
+    const snapshot = await buildSnapshot();
+    const id = (await db.people.toArray())[0].id!;
+    const asks = (from: Sender, sender: ChatPerson, waiting: ChatEvent[] = [], snap = snapshot) =>
+      mixedUpWith(yes(from), sender, snap, waiting);
+    expect(asks(jordan, { name: "Jordan" })).toEqual({ id, name: "Sam" });
+    expect(asks(jordan, { name: "Jordan" }, [event("out", deal(me))], EMPTY_SNAPSHOT)).toEqual(chat);
+    // Sam's name, or being alone in a chat with Sam, is enough.
+    expect(asks(sam, { name: "Sam" })).toBeUndefined();
+    expect(asks(jordan, { id, name: "Sam" })).toBeUndefined();
+    expect(asks(jordan, { name: "Jordan" }, [], EMPTY_SNAPSHOT)).toBeUndefined();
+  });
+
+  it("leaves it off the tab unless I said it was them", async () => {
+    await playChatEvents([event("out", deal(me))]);
+    expect(await playChatEvents([event("in", yes(jordan), { name: "Jordan" })])).toBe(1);
+    expect(await db.debts.count()).toBe(0);
+    const id = (await db.people.toArray())[0].id!;
+    expect(await playChatEvents([event("in", yes(jordan), { id, name: "Sam" })])).toBe(0);
+    expect(await db.debts.count()).toBe(1);
+    expect(await db.people.count()).toBe(1);
+  });
+
+  it("won't let a stranger say a debt was paid or forgiven", async () => {
+    await playChatEvents(haggle());
+    expect(await playChatEvents([event("in", payment(jordan), { name: "Jordan" })])).toBe(1);
   });
 });
 

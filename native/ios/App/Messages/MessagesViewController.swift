@@ -219,21 +219,12 @@ final class MessagesViewController: MSMessagesAppViewController {
 
     /// Puts a bubble in the text field. Only the person can press send.
     private func send(_ call: [String: Any], in conversation: MSConversation, reply: @escaping (Any?, String?) -> Void) {
-        guard let link = call["url"] as? String, let url = URL(string: link) else {
+        // Sharing a session makes the new bubble take the old one's place.
+        let answering = call["reply"] as? Bool == true ? conversation.selectedMessage?.session : nil
+        guard let message = Bubble.make(call, in: answering ?? MSSession()), let url = message.url else {
             reply(nil, "The bubble has no link")
             return
         }
-        // Sharing a session makes the new bubble take the old one's place.
-        let answering = call["reply"] as? Bool == true ? conversation.selectedMessage?.session : nil
-        let message = MSMessage(session: answering ?? MSSession())
-        let layout = MSMessageTemplateLayout()
-        layout.image = (call["image"] as? String).flatMap { Data(base64Encoded: $0) }.flatMap(UIImage.init)
-        layout.caption = call["caption"] as? String
-        layout.subcaption = call["subcaption"] as? String
-        message.layout = layout
-        message.url = url
-        message.summaryText = call["summary"] as? String
-        message.accessibilityLabel = layout.caption
 
         drafts[url] = call["events"] as? [String] ?? []
         conversation.insert(message) { error in

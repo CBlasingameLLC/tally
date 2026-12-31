@@ -75,6 +75,52 @@ describe("encoding", () => {
   });
 });
 
+describe("the shorthand", () => {
+  it("makes an ordinary offer's link short", () => {
+    const plain: DealMessage = {
+      kind: "deal",
+      dealUid: "dealUid0000001",
+      from: { uid: "caylUid0000001", name: "Cayl", app: true },
+      to: "Gabe",
+      action: "offer",
+      round: 1,
+      senderLends: true,
+      terms: {
+        amountCents: 50_000,
+        currency: "USD",
+        description: "Car Loan",
+        interestType: "none",
+      },
+      at,
+    };
+    expect(encodeMessage(plain).length).toBeLessThan(130);
+    expect(decodeMessage(encodeMessage(plain))).toMatchObject(plain);
+  });
+
+  it("still opens links from before there was any", () => {
+    const old = `tab1-${Buffer.from(JSON.stringify(deal)).toString("base64url")}`;
+    expect(findEncoded(`https://example.com/#/open/${old}`)).toBe(old);
+    expect(decodeMessage(old)).toEqual(deal);
+  });
+
+  it("can't be set off by something a person typed", () => {
+    const tricky = { ...deal, note: '\x01\x02 "at": \\u0001 "from":{"uid":"' };
+    expect(decodeMessage(encodeMessage(tricky))).toEqual({ ...tricky, note: tricky.note.trim() });
+  });
+
+  // Two phones with different lists couldn't read each other.
+  it("never changes, only grows", () => {
+    const code = "tab2-AWRlYWxVaWQwMDAwMDAxIiwGUGtFUVZ4eEo0UXhQTHoHUmFuZG8ifSwJQ2F5bCIsDTEsDxA1MDAwMBESQ2FyIExvYW4iLBN9LAsZMTc5ODY4NzI2MDEyMH0";
+    expect(decodeMessage(code)).toMatchObject({
+      dealUid: "dealUid0000001",
+      from: { uid: "PkEQVxxJ4QxPLz", name: "Rando" },
+      to: "Cayl",
+      action: "accept",
+      terms: { amountCents: 50_000, currency: "USD", description: "Car Loan" },
+    });
+  });
+});
+
 describe("decoding untrusted links", () => {
   it("returns null for garbage", () => {
     for (const bad of ["", "tab1-", "tab1-!!!!", "tab1-AAAAAAAAAAAAAAAAAAAA", "nope"]) {

@@ -1,8 +1,10 @@
 import Capacitor
+import MessageUI
 import UIKit
 import UserNotifications
 import Vision
 import VisionKit
+import WidgetKit
 
 /// What the web code can ask this phone to do. The other side is
 /// src/features/native.ts, and the method names have to match.
@@ -16,6 +18,7 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(#selector(scheduleReminder(_:))),
         CAPPluginMethod(#selector(cancelReminder(_:))),
         CAPPluginMethod(#selector(shareText(_:))),
+        CAPPluginMethod(#selector(sendBubble(_:))),
         CAPPluginMethod(#selector(shareFile(_:))),
         CAPPluginMethod(#selector(feel(_:))),
         CAPPluginMethod(#selector(statusBar(_:))),
@@ -27,12 +30,15 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(#selector(writeSnapshot(_:))),
         CAPPluginMethod(#selector(readEvents(_:))),
         CAPPluginMethod(#selector(clearEvents(_:))),
+        CAPPluginMethod(#selector(writeBoard(_:))),
         CAPPluginMethod(#selector(saveCopy(_:))),
         CAPPluginMethod(#selector(readCopy(_:))),
     ]
 
     /// The scan waiting on the document camera.
     private var scan: CAPPluginCall?
+    /// The bubble waiting on the person to press send.
+    private var bubble: CAPPluginCall?
     private let speaker = Speaker()
 
     /// Where a spitshake:// link pointed when it opened the app from scratch,
@@ -147,8 +153,29 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
     // MARK: Sharing
 
     @objc func shareText(_ call: CAPPluginCall) {
-        share([call.getString("text") ?? ""]) { completed in
+        // The link goes as a link of its own, so Messages shows its picture
+        // instead of its address.
+        let link = call.getString("url").flatMap(URL.init(string:))
+        share([call.getString("text") ?? "", link].compactMap { $0 }) { completed in
             call.resolve(["completed": completed])
+        }
+    }
+
+    /// Opens Messages on top of the app with the same bubble the iMessage
+    /// extension makes. Only the person can press send.
+    @objc func sendBubble(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard MFMessageComposeViewController.canSendText(), self.bubble == nil,
+                  let message = Bubble.make(call.options) else {
+                call.reject("This phone can't send messages right now. Send it as a link instead.")
+                return
+            }
+            self.bubble = call
+            let compose = MFMessageComposeViewController()
+            compose.message = message
+            compose.recipients = call.getString("to").map { [$0] }
+            compose.messageComposeDelegate = self
+            self.present(compose)
         }
     }
 
@@ -279,6 +306,18 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
         call.resolve()
     }
 
+    // MARK: Widgets
+
+    @objc func writeBoard(_ call: CAPPluginCall) {
+        do {
+            try ChatBox.write(call.getString("json") ?? "", to: "board.json")
+            WidgetCenter.shared.reloadAllTimelines()
+            call.resolve()
+        } catch {
+            call.reject(error.localizedDescription)
+        }
+    }
+
     // MARK: Safety copy
 
     private static let copy = URL.applicationSupportDirectory.appendingPathComponent("safety-copy.json")
@@ -340,6 +379,18 @@ extension PhonePlugin: VNDocumentCameraViewControllerDelegate {
                 y += height
             }
         }
+    }
+}
+
+extension PhonePlugin: MFMessageComposeViewControllerDelegate {
+    func messageComposeViewController(_ controller: MFMessageComposeViewController, didFinishWith result: MessageComposeResult) {
+        controller.dismiss(animated: true)
+        if result == .failed {
+            bubble?.reject("That didn't send. Try it as a link instead.")
+        } else {
+            bubble?.resolve(["sent": result == .sent])
+        }
+        bubble = nil
     }
 }
 

@@ -11,16 +11,32 @@ import { setFeelPlayer } from "../lib/feel";
 import { setOcrProvider, type OcrTextBox } from "../lib/ocr";
 import { nativeExtras, setNativeExtras } from "../lib/platform";
 import { setReminderScheduler } from "../lib/reminders";
+import { bubbleWords, drawBubble } from "../imessage/bubble";
+import { shareLine } from "../lib/shareLink";
+import { buildBoard } from "./board";
 import { buildSnapshot, playChatEvents } from "./chat";
 import { syncAllNativeReminders } from "./reminders/api";
-import { setUnlock } from "./unlock";
+import { setUnlock, watchUnlock } from "./unlock";
+
+interface BubbleCall {
+  url: string;
+  /** PNG, base64. */
+  image: string;
+  caption: string;
+  subcaption: string;
+  summary: string;
+  /** A phone number to address it to. */
+  to?: string;
+}
 
 interface PhoneCalls {
   recognizeText(o: { image: string }): Promise<{ boxes: OcrTextBox[] }>;
   scanReceipt(): Promise<{ image?: string }>;
   scheduleReminder(o: { id: number; title: string; body: string; at: number }): Promise<void>;
   cancelReminder(o: { id: number }): Promise<void>;
-  shareText(o: { text: string }): Promise<{ completed: boolean }>;
+  shareText(o: { text: string; url?: string }): Promise<{ completed: boolean }>;
+  /** Opens Messages over the app, with the same bubble the extension makes. */
+  sendBubble(o: BubbleCall): Promise<{ sent: boolean }>;
   shareFile(o: { name: string; contents: string }): Promise<void>;
   feel(o: { sound?: string; buzz?: string }): Promise<void>;
   statusBar(o: { light: boolean }): Promise<void>;
@@ -35,6 +51,8 @@ interface PhoneCalls {
   /** Oldest first. */
   readEvents(): Promise<{ events: { file: string; json: string }[] }>;
   clearEvents(o: { files: string[] }): Promise<void>;
+  /** What the widgets show (lib/board.ts). */
+  writeBoard(o: { json: string }): Promise<void>;
   /** The safety copy, kept where only this app can see it. */
   saveCopy(o: { json: string }): Promise<void>;
   readCopy(): Promise<{ json?: string }>;
@@ -92,10 +110,17 @@ function keepCopy(): void {
   });
 }
 
-/** Go where a spitshake:// link points. Anyone can make one, so it only reaches
- *  the two screens meant for it, and neither does anything until it's tapped. */
+/** Go where a spitshake:// link points: a widget, or a link from a friend.
+ *  Anyone can make one, so it only reaches screens that do nothing until
+ *  they're tapped. */
 function goTo(path: string | undefined): void {
-  if (path && /^(unlock|open\/tab1-[\w-]+)$/.test(path)) location.hash = `#/${path}`;
+  if (path === "home") location.hash = "#/";
+  else if (
+    path &&
+    /^(unlock|scan|deal\/new|(person|deal|debt)\/\d+|open\/tab[12]-[\w-]+)$/.test(path)
+  ) {
+    location.hash = `#/${path}`;
+  }
 }
 
 declare global {
@@ -148,7 +173,13 @@ export function startNative(): void {
   });
   setFeelPlayer((sound, buzz) => void phone.feel({ sound, buzz }));
   setNativeExtras({
-    shareText: async (text) => (await phone.shareText({ text })).completed,
+    shareText: async (text, url) => (await phone.shareText({ text, url })).completed,
+    sendBubble: async (message, to) => {
+      const { over, big, caption, subcaption, summary } = bubbleWords(message);
+      const image = await drawBubble({ over, big });
+      const url = shareLine(message);
+      return (await phone.sendBubble({ url, image, caption, subcaption, summary, to })).sent;
+    },
     shareFile: (name, contents) => phone.shareFile({ name, contents }),
     scanReceipt: async () => {
       const { image } = await phone.scanReceipt();
@@ -199,15 +230,25 @@ export function startNative(): void {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") queueCatchUp();
   });
-  // Keep the iMessage side up to date as things change here.
+  // Keep the iMessage side and the widgets up to date as things change here.
+  keepWritten(buildSnapshot, (json) => phone.writeSnapshot({ json }));
+  const redraw = keepWritten(buildBoard, (json) => phone.writeBoard({ json }));
+  watchUnlock(redraw);
+  // Interest adds up by the day, so a new day can change the numbers by itself.
+  document.addEventListener("visibilitychange", redraw);
+}
+
+/** Write something down whenever what it's built from changes. Returns a way to
+ *  check again for changes the database can't announce. */
+function keepWritten(build: () => Promise<object>, write: (json: string) => Promise<void>) {
   let written = "";
-  liveQuery(buildSnapshot).subscribe({
-    next: (snapshot) => {
-      const json = JSON.stringify(snapshot);
-      if (json === written) return;
-      written = json;
-      void phone.writeSnapshot({ json });
-    },
-    error: (err) => console.error(err),
-  });
+  const next = (value: object) => {
+    const json = JSON.stringify(value);
+    if (json === written) return;
+    written = json;
+    void write(json);
+  };
+  const error = (err: unknown) => console.error(err);
+  liveQuery(build).subscribe({ next, error });
+  return () => void build().then(next, error);
 }

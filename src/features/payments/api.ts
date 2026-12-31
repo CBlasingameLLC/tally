@@ -43,7 +43,7 @@ export async function addPayment(
   amountCents: number,
   date: number,
   note?: string,
-  shared: { uid?: string; pending?: boolean } = {},
+  shared: { uid?: string; pending?: boolean; untold?: boolean } = {},
 ): Promise<number> {
   const id = await db.payments.add({
     debtId,
@@ -52,6 +52,7 @@ export async function addPayment(
     note: note?.trim() || undefined,
     uid: shared.uid,
     status: shared.pending ? "pending" : undefined,
+    untold: shared.untold,
     createdAt: Date.now(),
   });
   await afterPaymentChange(debtId);
@@ -62,7 +63,7 @@ export async function addPayment(
 export async function confirmPayment(id: number): Promise<void> {
   const payment = await db.payments.get(id);
   if (!payment?.status) return;
-  await db.payments.update(id, { status: undefined });
+  await db.payments.update(id, { status: undefined, untold: undefined });
   await afterPaymentChange(payment.debtId);
 }
 

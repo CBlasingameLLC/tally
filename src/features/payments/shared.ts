@@ -20,6 +20,7 @@ export async function addSharedPayment(
   return addPayment(debt.id!, amountCents, date, note, {
     uid: newUid(),
     pending: debt.direction === "iOwe",
+    untold: true,
   });
 }
 
@@ -77,7 +78,7 @@ export async function receivePaymentReply(
   const existing = await db.payments.where("uid").equals(message.paymentUid).first();
   if (message.action === "unseen") {
     if (existing?.status === "pending") {
-      await db.payments.update(existing.id!, { status: "unseen" });
+      await db.payments.update(existing.id!, { status: "unseen", untold: undefined });
     }
     return;
   }
@@ -90,13 +91,15 @@ export async function receivePaymentReply(
 }
 
 /** I'm owed the money and I have it: count their payment. Returns the local
- *  payment so I can send word back. Safe to apply twice. */
+ *  payment so I can send word back; until then it's `untold`. Safe to apply
+ *  twice. */
 export async function acceptPayment(debt: Debt, message: PaymentMessage): Promise<Payment> {
   const existing = await db.payments.where("uid").equals(message.paymentUid).first();
   const id =
     existing?.id ??
     (await addPayment(debt.id!, message.amountCents, message.date, message.note, {
       uid: message.paymentUid,
+      untold: true,
     }));
   return (await db.payments.get(id))!;
 }

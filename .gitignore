@@ -11,3 +11,4 @@ coverage
 native/node_modules
 native/www
 native/ios/App/Messages/web
+native/ios/App/Local.xcconfig

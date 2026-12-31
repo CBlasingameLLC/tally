@@ -1,13 +1,43 @@
 /// <reference types="vitest/config" />
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { APP_NAME } from "./src/lib/brand";
+import { LINK_CARDS } from "./src/lib/linkCards";
 
 const appName: Plugin = {
   name: "app-name",
   transformIndexHtml: (html) => html.replaceAll("%APP_NAME%", APP_NAME),
 };
+
+/** A copy of the page for each kind of link, so each gets its own title and
+ *  picture in Messages. Previews don't run scripts, so it has to be in the HTML. */
+const linkCards = (copies: boolean): Plugin => ({
+  name: "link-cards",
+  enforce: "post",
+  transformIndexHtml: (html, ctx) =>
+    // The dev server has no copies; it shows the plain page.
+    ctx.server ? asCard(html, "home") : html,
+  generateBundle(_, bundle) {
+    const page = bundle["index.html"];
+    if (page?.type !== "asset") throw new Error("index.html is missing");
+    const html = String(page.source);
+    page.source = asCard(html, "home");
+    if (!copies) return;
+    for (const name of Object.keys(LINK_CARDS) as (keyof typeof LINK_CARDS)[]) {
+      this.emitFile({ type: "asset", fileName: `${name}.html`, source: asCard(html, name) });
+    }
+  },
+});
+
+function asCard(html: string, name: keyof typeof LINK_CARDS | "home"): string {
+  const site = loadEnv("native", process.cwd()).VITE_SHARE_URL;
+  const title = name === "home" ? "Tabs and deals with friends" : LINK_CARDS[name].title;
+  return html
+    .replaceAll("%SITE%", site)
+    .replaceAll("%CARD_NAME%", name === "home" ? "deal" : name)
+    .replaceAll("%CARD_TITLE%", title);
+}
 
 /** Folds the script and styles into the page, so Swift can load one file. */
 const oneFile: Plugin = {
@@ -55,6 +85,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       appName,
+      linkCards(mode !== "native"),
       // Inside the app everything is already on the phone.
       mode !== "native" &&
         VitePWA({

@@ -1,24 +1,24 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import type { Debt, Payment } from "../db/models";
+import type { Debt, Payment, Person } from "../db/models";
 import { canProposeDebt, proposeDebt, useDealForDebt } from "../features/deals/api";
 import { deletePayment, confirmPayment } from "../features/payments/api";
-import { closeMessage, paymentMessage } from "../features/payments/shared";
 import { formatDate, formatMoney } from "../lib/format";
-import { ShareSheet } from "./ShareSheet";
+import { firstName } from "../lib/who";
+import { CloseSheet, PaymentSheet } from "./TellSheets";
 
 interface Props {
   debt: Debt;
   payments: Payment[];
-  /** First name of the other person. */
-  name: string;
+  person: Person;
 }
 
 /**
  * Where this debt stands between the two people: just my own note, waiting on
  * their OK, or agreed — plus anything that still has to be sent to them.
  */
-export function AgreementCard({ debt, payments, name }: Props) {
+export function AgreementCard({ debt, payments, person }: Props) {
+  const name = firstName(person.name);
   const navigate = useNavigate();
   const deal = useDealForDebt(debt.id);
   const [sharing, setSharing] = useState<Payment | "close" | null>(null);
@@ -98,60 +98,16 @@ export function AgreementCard({ debt, payments, name }: Props) {
       </div>
 
       {sharing === "close" && (
-        <ShareSheet
-          title={`Tell ${name}`}
-          hint={`Opening it clears ${name}'s copy too.`}
-          text={
-            debt.status === "forgiven"
-              ? `Forget about ${debt.description || "what you owe me"}, ${name}. We're good. ⛓️‍💥`
-              : `We're all square on ${debt.description || "our tab"}, ${name} 🤝`
-          }
-          message={(me) => closeMessage(debt, me)}
-          onClose={() => setSharing(null)}
-        />
+        <CloseSheet debt={debt} person={person} onClose={() => setSharing(null)} />
       )}
       {sharing !== null && sharing !== "close" && (
-        <PaymentShareSheet
+        <PaymentSheet
           debt={debt}
           payment={sharing}
-          name={name}
+          person={person}
           onClose={() => setSharing(null)}
         />
       )}
     </section>
-  );
-}
-
-/** Tell the other person about a payment on a debt you've both agreed to. */
-export function PaymentShareSheet({
-  debt,
-  payment,
-  name,
-  onClose,
-}: {
-  debt: Debt;
-  payment: Payment;
-  name: string;
-  onClose: () => void;
-}) {
-  const amount = formatMoney(payment.amountCents, debt.currency);
-  const what = debt.description ? ` for ${debt.description}` : "";
-  const iPaid = debt.direction === "iOwe";
-  return (
-    <ShareSheet
-      title={`Tell ${name}`}
-      hint={
-        iPaid
-          ? `Once ${name} taps "Got it" and sends that back, it comes off both your tabs.`
-          : `Opening it takes ${amount} off ${name}'s copy too.`
-      }
-      text={
-        iPaid
-          ? `Sent you ${amount}${what}${payment.note ? ` (${payment.note})` : ""}. Got it?`
-          : `Got your ${amount}${what}, thank you! 🙌`
-      }
-      message={(me) => paymentMessage(debt, payment, me, iPaid ? "sent" : "received")}
-      onClose={onClose}
-    />
   );
 }

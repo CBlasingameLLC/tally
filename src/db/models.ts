@@ -29,6 +29,9 @@ export interface Person {
   /** Their own `Settings.myUid`, learned from the first link they send, so
    *  later links from them are matched up automatically. */
   remoteUid?: string;
+  /** The last thing they sent came from the iPhone app, so a bubble will open
+   *  for them. */
+  hasApp?: boolean;
   createdAt: number;
 }
 
@@ -62,6 +65,8 @@ export interface Debt {
    *  share of each item. */
   splitId?: number;
   items?: { description: string; amountCents: number }[];
+  /** I closed this agreed debt and haven't sent word yet. */
+  untold?: boolean;
   createdAt: number;
 }
 
@@ -110,6 +115,8 @@ export interface Payment {
    *  looked and don't have it yet. Neither counts toward the balance. Absent
    *  means it counts. */
   status?: "pending" | "unseen";
+  /** I wrote this down on an agreed debt and haven't sent word yet. */
+  untold?: boolean;
   createdAt: number;
 }
 
@@ -247,6 +254,9 @@ export interface Deal {
   debtId?: number;
   /** My last move that went out as a bubble in Messages; see lib/deal.ts. */
   chatMove?: string;
+  /** My last move hasn't been sent, so the other person can't know about it.
+   *  Until it is, it can be taken back. */
+  untold?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -324,4 +334,8 @@ export interface Settings {
   palette?: string;
   /** Wear the home screen icon that goes with the palette. */
   matchIcon?: boolean;
+  /** Widgets on the Lock Screen say who and what, but amounts only with this. */
+  lockAmounts?: boolean;
+  /** When I last said "not now" to getting the app from the website. */
+  appNotNowAt?: number;
 }

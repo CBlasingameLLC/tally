@@ -1,5 +1,5 @@
 // Everything that names or numbers the app, in one place. The iMessage
-// extension follows along.
+// extension and the widgets follow along.
 //
 // APP_DISPLAY_NAME must match APP_NAME in src/lib/brand.ts (a test checks).
 // APP_BUNDLE_ID can't change once a build has been uploaded to the App Store.
@@ -9,11 +9,13 @@ APP_BUNDLE_ID = com.cblasingame.spitshake
 MARKETING_VERSION = 1.0
 CURRENT_PROJECT_VERSION = 1
 
-// The 10-character Team ID from developer.apple.com > Membership. Or leave it
-// empty and pick your team in Xcode, under Signing & Capabilities.
+// Set in Local.xcconfig, which isn't in git: one line, DEVELOPMENT_TEAM = and
+// the 10-character Team ID from developer.apple.com > Membership. It covers the
+// app, the iMessage extension and the widgets, and pulling new code never
+// touches it.
 DEVELOPMENT_TEAM =
 
-// The folder the app and its iMessage extension share.
+// The folder the app, its iMessage extension and its widgets share.
 APP_GROUP = group.$(APP_BUNDLE_ID)
 
 // The one-time purchase. Has to match the product in App Store Connect, and
@@ -23,3 +25,6 @@ UNLOCK_PRODUCT = $(APP_BUNDLE_ID).fullshake
 // Links like spitshake://unlock open the app. Must match APP_SCHEME in
 // src/lib/brand.ts (a test checks).
 APP_SCHEME = spitshake
+
+// Last, so it wins. The "?" means it's fine if it isn't there.
+#include? "Local.xcconfig"
