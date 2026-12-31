@@ -18,6 +18,8 @@ import { NudgeSheet } from "../NudgeSheet";
 import { PaySheet } from "../PaySheet";
 import { callThem } from "./Thread";
 
+const MOST = 4;
+
 /** The fewest payments that make everyone even. */
 export function SquareUp({
   trip,
@@ -30,16 +32,19 @@ export function SquareUp({
   options: ParticipantOption[] | undefined;
   onSettle: (s: SuggestedSettlement) => void;
 }) {
+  const [all, setAll] = useState(false);
   if (suggested.length === 0) return null;
   // Mine first. The rest is there so the whole thing adds up.
   const isMine = (s: SuggestedSettlement) =>
     s.fromParticipantId === ME_ID || s.toParticipantId === ME_ID;
   const sorted = [...suggested].sort((a, b) => Number(isMine(b)) - Number(isMine(a)));
+  // A big group's list would push everything else off the screen.
+  const shown = all || sorted.length <= MOST ? sorted : sorted.slice(0, MOST - 1);
   return (
     <>
       <div className="section-title">To get even</div>
       <div className="list" ref={smooth}>
-        {sorted.map((s) => {
+        {shown.map((s) => {
           const { fromParticipantId: from, toParticipantId: to } = s;
           const title =
             to === ME_ID
@@ -80,6 +85,11 @@ export function SquareUp({
             </button>
           );
         })}
+        {shown.length < sorted.length && (
+          <button type="button" className="btn ghost" onClick={() => setAll(true)}>
+            Show {sorted.length - shown.length} more
+          </button>
+        )}
       </div>
     </>
   );

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { Header } from "../components/Header";
 import { Modal } from "../components/Modal";
@@ -17,7 +17,8 @@ import { GroupRow } from "../components/group/GroupRow";
 
 export function TripsPage() {
   const trips = useTrips();
-  const [adding, setAdding] = useState(false);
+  const [search] = useSearchParams();
+  const [adding, setAdding] = useState(search.has("new"));
 
   return (
     <div className="app">
@@ -56,6 +57,7 @@ export function TripsPage() {
 
 function AddTripModal({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
+  const [search] = useSearchParams();
   const settings = useSettings();
   const options = useParticipantOptions();
   const [name, setName] = useState("");
@@ -94,7 +96,8 @@ function AddTripModal({ onClose }: { onClose: () => void }) {
       participantIds: selected,
     });
     onClose();
-    navigate(`/group/${id}`);
+    // From Home, going back should skip the empty form.
+    navigate(`/group/${id}`, { replace: search.has("new") });
   }
 
   return (

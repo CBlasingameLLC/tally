@@ -251,7 +251,7 @@ function AddMenu({
         {item("addPerson", "Add a friend", "Then write down a debt, a favor, or the rent", onPerson)}
         {item("link", "Open a link", "Paste something a friend sent you", onLink)}
         {item("group", "Start a group", "A trip or a house with lots of expenses", () =>
-          navigate("/groups"),
+          navigate("/groups?new=1"),
         )}
       </div>
     </Modal>

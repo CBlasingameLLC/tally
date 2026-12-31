@@ -189,7 +189,9 @@ export async function markTripSeen(
 
 export interface TripActivity {
   expenses: TripExpense[];
-  settlements: TripSettlement[];
+  /** `waiting`: whoever was owed hasn't said it reached them, so it doesn't
+   *  count yet. */
+  settlements: (TripSettlement & { waiting: boolean })[];
 }
 
 /** A participant's itemized activity within one trip — every expense they
@@ -204,7 +206,8 @@ export function useTripActivityForParticipant(
     if (tripId === undefined || participantId === undefined) {
       return { expenses: [], settlements: [] };
     }
-    const [expenses, settlements] = await Promise.all([
+    const [trip, expenses, settlements] = await Promise.all([
+      db.trips.get(tripId),
       db.tripExpenses.where("tripId").equals(tripId).reverse().sortBy("date"),
       db.tripSettlements.where("tripId").equals(tripId).reverse().sortBy("date"),
     ]);
@@ -214,9 +217,9 @@ export function useTripActivityForParticipant(
           e.paidByParticipantId === participantId ||
           e.splits.some((s) => s.participantId === participantId),
       ),
-      settlements: settlements.filter(
-        (s) => s.fromParticipantId === participantId || s.toParticipantId === participantId,
-      ),
+      settlements: settlements
+        .filter((s) => s.fromParticipantId === participantId || s.toParticipantId === participantId)
+        .map((s) => ({ ...s, waiting: !!trip && !paymentCounts(trip, s) })),
     };
   }, [tripId, participantId]);
 }

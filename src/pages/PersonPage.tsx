@@ -179,6 +179,7 @@ function TripBreakdownRow({
                   <span className="muted">
                     {formatDate(s.date)} · {participantLabel(s.fromParticipantId, options)} →{" "}
                     {participantLabel(s.toParticipantId, options)}
+                    {s.waiting && " (waiting to hear it arrived)"}
                   </span>
                   <span style={{ fontVariantNumeric: "tabular-nums" }}>
                     {formatMoney(s.amountCents, contribution.currency)}

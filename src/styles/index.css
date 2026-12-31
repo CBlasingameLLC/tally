@@ -1539,6 +1539,16 @@ a.btn.block {
 .lines > .line {
   padding: 7px 0;
 }
+.lines > .line > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lines > .line > :last-child {
+  flex: none;
+}
+.lines + .section-title {
+  margin: 16px 2px 8px;
+}
 .line.total {
   margin-top: 4px;
   padding-top: 11px;
