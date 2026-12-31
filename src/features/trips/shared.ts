@@ -543,6 +543,7 @@ async function takeInOne(
       // goes back to.
       if (waiting) await db.tripOut.update(waiting.id!, { before: { expense: next } });
       else await db.tripExpenses.put(next);
+      await wakeUp(trip);
       return;
     }
     case "paid": {
@@ -556,6 +557,7 @@ async function takeInOne(
       const next = { createdAt: at, by, ...oldPayment, ...values, sentAt: at, ...(id && { id }) };
       if (waiting) await db.tripOut.update(waiting.id!, { before: { paid: next } });
       else await db.tripSettlements.put(next);
+      await wakeUp(trip);
       return;
     }
     case "got": {
@@ -582,6 +584,11 @@ async function takeInOne(
       return;
     }
   }
+}
+
+/** I'd put it away, and somebody isn't done with it. */
+async function wakeUp({ id, status }: Trip): Promise<void> {
+  if (status === "settled") await db.trips.update(id!, { status: "active" });
 }
 
 /** On this phone's terms. Nothing if it's about someone who isn't in the trip. */

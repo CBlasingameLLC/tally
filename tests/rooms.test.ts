@@ -18,6 +18,7 @@ import {
   deleteTripSettlement,
   ledgerEntriesForTrip,
   removeTripParticipant,
+  setTripStatus,
   tripNets,
   updateTrip,
   updateTripExpense,
@@ -769,6 +770,21 @@ describe("coming and going", () => {
     });
     await allAgree(cabo);
     expect(await sam.use(async () => (await trip()).name)).toBe("Cabo 2027");
+  });
+
+  it("comes back by itself when somebody adds to one I'd put away", async () => {
+    const status = async () => (await trip()).status;
+    await gabe.use(async () => setTripStatus((await trip()).id!, "settled"));
+    await gabe.open();
+    expect(await gabe.use(status)).toBe("settled");
+    await sam.use(async () => {
+      await spend("One last Uber", 3000);
+      await deliver();
+    });
+    await gabe.open();
+    expect(await gabe.use(status)).toBe("active");
+    // Putting it away is between me and my own phone.
+    expect(await cayl.use(status)).toBe("active");
   });
 
   it("lets somebody leave with a copy, and what they spent still counts", async () => {
