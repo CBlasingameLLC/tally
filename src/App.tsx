@@ -24,6 +24,7 @@ import {
   updateSettings,
   useSettings,
 } from "./features/settings";
+import { seenAt } from "./features/mail";
 import { useUnlock } from "./features/unlock";
 import { UnlockPage } from "./pages/UnlockPage";
 import { setFeel } from "./lib/feel";
@@ -82,8 +83,11 @@ export default function App() {
 
   // First-run gate: acknowledge the "not a lender / not advice" notice once.
   // Not on a link from a friend: they may only be here to pick their tacos.
-  const openingLink = useLocation().pathname.startsWith("/open/");
+  const { pathname } = useLocation();
+  const openingLink = pathname.startsWith("/open/");
   const needsAck = settings != null && settings.disclaimerAckAt == null && !openingLink;
+
+  useEffect(() => void seenAt(pathname), [pathname]);
 
   return (
     <>

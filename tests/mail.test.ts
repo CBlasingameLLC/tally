@@ -30,6 +30,7 @@ import {
   nudgeDirectly,
   nudgedLately,
   pathForAlert,
+  seenAt,
   sendTo,
   yesItsThem,
 } from "../src/features/mail";
@@ -39,7 +40,7 @@ import {
   findSharedDebt,
   paymentMessage,
 } from "../src/features/payments/shared";
-import { addPerson } from "../src/features/people/api";
+import { addPerson, deletePerson } from "../src/features/people/api";
 import {
   createSplit,
   splitMessage,
@@ -521,6 +522,47 @@ describe("connected friends", () => {
       expect(await findUntold()).toHaveLength(1);
     });
     expect(cloud.inboxesOf("Cayl")).toEqual([]);
+  });
+
+  it("take their inboxes with them when they're deleted", async () => {
+    await cayl.use(async () => {
+      await sendTo(await person("Gabe"), {
+        kind: "nudge",
+        from: mySender(await getSettings())!,
+        text: "Hey",
+      });
+    });
+    await gabe.open();
+    await gabe.use(async () => {
+      expect(await db.mail.count()).toBe(1);
+      await deletePerson((await person("Cayl")).id!);
+      expect(await db.mail.count()).toBe(0);
+      await vi.waitFor(() => expect(cloud.inboxesOf("Gabe")).toEqual([]));
+    });
+  });
+
+  it("stop being news once I've looked, and never come up twice", async () => {
+    await cayl.use(async () => {
+      await startDeal({ personId: (await only(db.people)).id!, iLend: true, terms: tacos });
+      await deliver();
+    });
+    await gabe.open();
+    await gabe.use(async () => {
+      await acceptDeal((await only(db.deals)).id!);
+      const [yes] = await findUntold();
+      const message = untoldMessage(yes, mySender(await getSettings())!)!;
+      // The first one made it, but the answer to it didn't.
+      await sendTo(yes.person, message);
+      await sendTo(yes.person, message);
+    });
+    const mail = await cayl.open();
+    expect(mail.map((m) => m.path)).toEqual([expect.stringMatching(/^\/deal\//)]);
+    await cayl.use(async () => {
+      await seenAt("/");
+      expect(await db.mail.count()).toBe(1);
+      await seenAt(mail[0].path!);
+      expect(await db.mail.count()).toBe(0);
+    });
   });
 
   it("can block someone for good", async () => {

@@ -55,7 +55,7 @@ export async function makeInvite(person: Person): Promise<void> {
   const inbox = `friend-${newUid()}`;
   const invite = await mailbox().open({ inbox, name: firstName(person.name), invite: true });
   await db.people.update(person.id!, { inbox, invite });
-  await letGo({ inbox: person.inbox });
+  await closeInboxes({ inbox: person.inbox });
 }
 
 export const inviteMessage = (person: Person, from: Sender): FriendMessage => ({
@@ -87,13 +87,13 @@ export async function acceptInvite(
       throw new Error("That invite isn't good anymore. Ask for a new one.");
     }
   } catch (err) {
-    await letGo({ inbox });
+    await closeInboxes({ inbox });
     throw err;
   }
   const personId = await who();
   const before = await db.people.get(personId);
   await connect(personId, message.from, { inbox, outbox });
-  await letGo({ inbox: before?.inbox });
+  await closeInboxes({ inbox: before?.inbox });
   return personId;
 }
 
@@ -113,10 +113,10 @@ async function connect(
 }
 
 /** Tidying up iCloud. If it doesn't work, all that's left is an empty inbox. */
-async function letGo(boxes: Parameters<Mailbox["close"]>[0]): Promise<void> {
-  if (!boxes.inbox && !boxes.outbox) return;
+export async function closeInboxes({ inbox, outbox }: Pick<Person, "inbox" | "outbox">): Promise<void> {
+  if (!inbox && !outbox) return;
   await nativeExtras()
-    ?.mail.close(boxes)
+    ?.mail.close({ inbox, outbox })
     .catch((err) => console.error(err));
 }
 
@@ -131,7 +131,7 @@ export async function disconnect(personId: number): Promise<void> {
     connectedAt: undefined,
   });
   await db.mail.where("personId").equals(personId).delete();
-  await letGo({ inbox: person.inbox, outbox: person.outbox });
+  await closeInboxes(person);
 }
 
 export async function block(personId: number): Promise<void> {
@@ -241,6 +241,8 @@ const landed = new Map<string, string>();
 async function takeIn(person: Person, uid: string, code: string): Promise<boolean> {
   const message = decodeMessage(code);
   const row: Mail = { uid, personId: person.id!, code, at: Date.now() };
+  // Sent twice, because their phone couldn't tell whether the first one made it.
+  if (await db.mail.filter((m) => m.code === code && m.personId === person.id).count()) return true;
   if (message?.kind === "friend") {
     // Somebody took the invite. If that was who it's for, that's that.
     if (message.action !== "accept") return true;
@@ -332,6 +334,11 @@ export async function pathForAlert(uid: string): Promise<string | undefined> {
   await collectMail();
   const row = await db.mail.where("uid").equals(uid).first();
   return row ? mailPath(row) : landed.get(uid);
+}
+
+/** News is over once I've been to what it's about. */
+export async function seenAt(path: string): Promise<void> {
+  await db.mail.filter((m) => m.path === path).delete();
 }
 
 /** I've seen to it. */

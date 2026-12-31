@@ -1213,7 +1213,7 @@ a.btn.block {
 .on-its-way {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--safe-bottom) + 92px);
+  bottom: calc(var(--safe-bottom) + 102px);
   z-index: 30;
   transform: translateX(-50%);
   max-width: calc(100vw - 32px);

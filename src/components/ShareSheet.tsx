@@ -98,7 +98,11 @@ export function ShareSheet({ title, hint, text, to, toAll, message, onSent, onCl
             {mailLine(outgoing)}
           </div>
           <p className="hint">{hint}</p>
-          {status && <p role="status">{status}</p>}
+          {status && (
+            <p className="error" role="alert">
+              {status}
+            </p>
+          )}
           <button
             className="btn primary block"
             data-feel="none"
@@ -172,7 +176,10 @@ export function ShareSheet({ title, hint, text, to, toAll, message, onSent, onCl
             <div className="message-preview message-link">{line}</div>
           )}
         </div>
-        <p className="hint">{hint} Anyone with the link can see what's in it.</p>
+        <p className="hint">
+          {hint}
+          {outgoing.kind !== "friend" && " Anyone with the link can see what's in it."}
+        </p>
         {status && <p role="status">{status}</p>}
         {bubbles && to?.hasApp ? (
           <>

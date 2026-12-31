@@ -1,3 +1,4 @@
+import CloudKit
 import XCTest
 
 /// Starts an invite on a phone that isn't signed in to iCloud, which is as far
@@ -23,6 +24,11 @@ final class ConnectTests: XCTestCase {
         let trouble = page.staticTexts.matching(NSPredicate(format: "label CONTAINS 'iCloud'")).firstMatch
         XCTAssertTrue(trouble.waitForExistence(timeout: 60), app.debugDescription)
         look("connect-1-no-icloud")
+    }
+
+    /// Mailbox.swift asks for this by name, so the compiler can't check it.
+    func testICloudHasOneTimeLinks() {
+        XCTAssertTrue(CKShare.instancesRespond(to: NSSelectorFromString("oneTimeURLForParticipantID:")))
     }
 
     private func press(_ element: XCUIElement, line: UInt = #line) {

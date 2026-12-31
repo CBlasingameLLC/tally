@@ -57,18 +57,21 @@ enum Mailbox {
             await watch(inbox, name: name)
             return link
         } catch {
-            try? await mine.deleteRecordZone(withID: CKRecordZone.ID(zoneName: inbox))
+            _ = try? await mine.deleteRecordZone(withID: CKRecordZone.ID(zoneName: inbox))
             throw words(for: error)
         }
     }
 
     private static func link(to share: CKShare) -> URL? {
-        if #available(iOS 18.0, *) {
-            for guest in share.participants where guest.role != .owner {
-                if let link = share.oneTimeURL(for: guest.participantID) { return link }
-            }
+        guard share.publicPermission == .none else { return share.url }
+        // The same as share.oneTimeURL(for:), which Swift only offers from iOS 26.
+        // The call itself has been there since 18.
+        let oneTimeURL = NSSelectorFromString("oneTimeURLForParticipantID:")
+        guard #available(iOS 18.0, *), share.responds(to: oneTimeURL) else { return nil }
+        for guest in share.participants where guest.role != .owner {
+            if let link = share.perform(oneTimeURL, with: guest.participantID)?.takeUnretainedValue() as? URL { return link }
         }
-        return share.publicPermission == .none ? nil : share.url
+        return nil
     }
 
     /// Takes up a friend's link. Resolves to where to write to them.

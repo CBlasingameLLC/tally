@@ -123,7 +123,11 @@ export function NudgeSheet({
             You've nudged {first} already today. Once a day is plenty, but you can still text.
           </p>
         )}
-        {status && <p role="status">{status}</p>}
+        {status && (
+          <p className={direct ? "error" : undefined} role={direct ? "alert" : "status"}>
+            {status}
+          </p>
+        )}
         <div className="btn-row">
           <button className="btn" onClick={() => pick(tone, (variant + 1) % nudgeCount(tone, favor !== undefined))}>
             Another one

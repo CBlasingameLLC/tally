@@ -12,6 +12,7 @@ help pages on December 30, 2026.
 | iMessage extension ID | `com.cblasingame.spitshake.messages` | Follows the app ID |
 | Widgets extension ID | `com.cblasingame.spitshake.widgets` | Follows the app ID |
 | App Group | `group.com.cblasingame.spitshake` | Follows the app ID |
+| iCloud container | `iCloud.com.cblasingame.spitshake` | Follows the app ID. Can't be renamed or deleted once made |
 | In-app purchase ID | `com.cblasingame.spitshake.fullshake` | `UNLOCK_PRODUCT` in the same file, and `Unlock.storekit` |
 | SKU | `SPITSHAKE-IOS-001` | Only you see it |
 | Link scheme | `spitshake` | `APP_SCHEME` in the same file |
@@ -24,14 +25,14 @@ the prefix before then, edit `APP_BUNDLE_ID`, `Unlock.storekit` and
 
 **Capabilities to turn on**
 
-| App ID | App Groups | In-App Purchase |
-| --- | --- | --- |
-| `com.cblasingame.spitshake` | Yes, `group.com.cblasingame.spitshake` | Yes (always on) |
-| `com.cblasingame.spitshake.messages` | Yes, the same group | Not needed |
-| `com.cblasingame.spitshake.widgets` | Yes, the same group | Not needed |
+| App ID | App Groups | iCloud | Push Notifications | In-App Purchase |
+| --- | --- | --- | --- | --- |
+| `com.cblasingame.spitshake` | Yes, `group.com.cblasingame.spitshake` | Yes, with CloudKit, `iCloud.com.cblasingame.spitshake` | Yes | Yes (always on) |
+| `com.cblasingame.spitshake.messages` | Yes, the same group | No | No | Not needed |
+| `com.cblasingame.spitshake.widgets` | Yes, the same group | No | No | Not needed |
 
-Nothing else. No push notifications, no Associated Domains, no iCloud: reminders
-are scheduled on the phone.
+iCloud and Push Notifications are for friends who connect. Nothing else, and no
+Associated Domains.
 
 ## 2. Register the identifiers
 
@@ -49,20 +50,32 @@ making it again.
 2. Description `Spitshake shared`. Identifier `group.com.cblasingame.spitshake`.
 3. Continue, Register.
 
+**The iCloud container:** the same way, with **iCloud Containers**, description
+`Spitshake inboxes` and identifier `iCloud.com.cblasingame.spitshake`.
+
 **The app:**
 
 1. Click **+**, choose **App IDs**, Continue. Choose **App**, Continue.
 2. Description `Spitshake`. Bundle ID **Explicit**, `com.cblasingame.spitshake`.
-3. Tick **App Groups**. Leave everything else alone. In-App Purchase is already on.
+3. Tick **App Groups**, **iCloud** (with **Include CloudKit support**) and **Push
+   Notifications**. Leave everything else alone. In-App Purchase is already on.
 4. Continue, Register.
 5. Open it from the list. Next to App Groups, click **Configure** (or Edit), tick
-   `group.com.cblasingame.spitshake`, Continue, and Save.
+   `group.com.cblasingame.spitshake`, and Continue. Next to iCloud, do the same with
+   `iCloud.com.cblasingame.spitshake`. Save.
+
+Push Notifications doesn't need a certificate. iCloud sends the alerts.
 
 **The iMessage extension:** the same five steps with description
-`Spitshake Messages` and bundle ID `com.cblasingame.spitshake.messages`. Same group.
+`Spitshake Messages` and bundle ID `com.cblasingame.spitshake.messages`. Tick App
+Groups only. Same group.
 
 **The widgets:** the same again with description `Spitshake Widgets` and bundle ID
-`com.cblasingame.spitshake.widgets`. Same group.
+`com.cblasingame.spitshake.widgets`. App Groups only, same group.
+
+**Already registered the app?** Xcode adds the new pieces by itself. In Signing &
+Capabilities for **App**, look under iCloud: the container should be ticked. If it's
+red, click the refresh arrow under the list, then Try Again.
 
 **Then on your iPhone:**
 
@@ -142,7 +155,7 @@ Answer **No** or **None** to everything except:
 
 | Question | Answer | Why |
 | --- | --- | --- |
-| Messaging and chat | Yes | Offers and notes go back and forth in Messages. It doesn't raise the rating |
+| Messaging and chat | Yes | Offers and nudges go back and forth between two friends. It doesn't raise the rating |
 | Profanity or crude humor | Infrequent | The sarcastic stickers. This makes it 9+ |
 
 Expected rating: **9+** in most countries. "None" for crude humor would make it 4+
@@ -150,7 +163,8 @@ and is defensible, since nothing swears, but a reviewer who disagrees sends it b
 
 The ones people get wrong here:
 
-- **User-generated content: No.** Nothing is broadcast to other users.
+- **User-generated content: No.** Apple means content broadly distributed to other
+  users. Everything here goes to one friend, who said yes first.
 - **Social media: No.** No feed.
 - **Gambling, simulated gambling, contests: No.** Haggling isn't a bet.
 - **Unrestricted web access: No.** Links open in Safari.
@@ -164,8 +178,10 @@ App Privacy > Get Started > **No, we do not collect data from this app** > Publi
 
 Why that's true: Apple counts data as collected when it's sent off the phone in a
 way you or a partner can read. Nothing here is. The exchange rate request carries
-two currency codes and is only made when someone taps for it. Messages go from one
-person to another through Apple's Messages.
+two currency codes and is only made when someone taps for it. What friends send each
+other goes through Apple's Messages, or through their own iCloud once they connect.
+You can't open other people's iCloud, and Apple says you don't answer for what Apple
+itself collects.
 
 ## 7. Pricing and availability
 
@@ -244,6 +260,11 @@ HAGGLE OVER IT
 • Every round is kept, so nobody "remembers it differently."
 • Throw in favors that aren't money at all. Taking out the trash is currency here.
 
+STRAIGHT TO THEIR APP
+• Connect with a friend once, and offers, payments and nudges skip the links.
+• They get an alert that says what it's about, like "Added you to Tacos: $20."
+• It goes through iCloud, between the two of you. You can disconnect or block anyone.
+
 SPLIT THE RECEIPT
 • Scan it, and your phone reads the prices.
 • Tap who had what, or send a link and let friends claim their own.
@@ -317,13 +338,19 @@ Spitshake is a shared notebook for informal debts between friends. It is not a l
 
 An optional interest field exists for friends who want one. It is off by default and capped at 36% a year. A disclaimer appears on first launch and wherever interest is shown.
 
-NO ACCOUNT NEEDED. Everything is stored on the device. There is no server.
+NO ACCOUNT NEEDED. Everything is stored on the device. We run no server. Two friends can choose to connect, and then what they send each other goes through their own iCloud (CloudKit sharing).
 
 TO TRY IT ON ONE DEVICE
 1. Open the app and tap "Got it".
 2. Tap "New offer", add a friend by name, enter an amount, and send it. The share sheet shows the message that carries the offer as a link.
 3. To see the other side, open that link in Safari on another device or computer. No app is needed there.
 4. "Split a bill" lets you scan or type a receipt and assign items to people.
+
+CONNECTING TWO FRIENDS (OPTIONAL)
+This takes two iPhones signed in to different iCloud accounts, with iOS 18 or later on the one that starts. Add a friend by name, open their page, tap "Invite", and open the link on the second phone. From then on offers and payments arrive in the app with a notification. An invite works for one person, once. Nothing a friend sends changes the other person's tab until they accept it. There is no public content and no way to find strangers.
+
+BLOCK AND REPORT
+Open a connected friend's page and tap "Connected" for Disconnect, Block and Report. Reports go to our support address.
 
 IMESSAGE
 Open the app once, then in Messages open a chat, tap +, and choose Spitshake.
@@ -341,7 +368,27 @@ IN-APP PURCHASE
 - **Attachment:** optional. A 30-second screen recording of an offer going back
   and forth in Messages saves the reviewer some guessing.
 
-## 10. Upload a build
+## 10. Turn on iCloud for everyone
+
+iCloud keeps two copies of an app's setup. Running from Xcode uses the development
+one. TestFlight and the App Store use the other, which stays empty until you copy
+the setup over. Until then connecting fails there with "iCloud didn't go for that."
+
+1. Run the app from Xcode on two iPhones signed in to **different** Apple Accounts.
+   The one that sends the invite needs iOS 18 or later. The Simulator can be the
+   second phone if you sign it in to another account in its Settings app.
+2. On the first, add the other person, open their page and tap **Invite**. Open the
+   link on the second and tap **Connect**. Send one offer each way. This is how
+   iCloud learns what a message looks like.
+3. Sign in to the [CloudKit Console](https://icloud.developer.apple.com), open
+   **CloudKit Database**, and choose `iCloud.com.cblasingame.spitshake` at the top.
+4. On the left, choose **Deploy Schema Changes**. It should list one new record type,
+   `Letter`, with the fields `code` and `line`. Click **Deploy**.
+
+It copies the setup, never anyone's messages. What's been deployed can be added to
+later but not taken away.
+
+## 11. Upload a build
 
 1. `npm --prefix native run sync`, then `npm --prefix native run open`.
 2. At the top of Xcode, choose the App scheme and **Any iOS Device (arm64)**.
@@ -353,7 +400,7 @@ IN-APP PURCHASE
 It won't ask about encryption: the app declares that it uses none beyond what's
 built into iOS.
 
-## 11. Try it before Apple does
+## 12. Try it before Apple does
 
 TestFlight > Internal Testing > add yourself and one friend. In TestFlight, buying
 The Full Shake is free. On two real phones:
@@ -363,6 +410,14 @@ The Full Shake is free. On two real phones:
 - [ ] Send an offer in Messages, counter it from the other phone, shake on it
 - [ ] In the app, send an offer with "send a bubble", and another as a link. The link
       should arrive with a picture
+- [ ] Connect the two phones. Take the invite from a third account and check that it's
+      turned away
+- [ ] With both apps closed, send an offer. The other phone should show an alert with
+      your name and what it's about. Tap it: the offer should open
+- [ ] Add a debt, tap Undo within five seconds, and check nothing arrived
+- [ ] Turn on airplane mode, record a payment, and check it says "doesn't know yet".
+      Turn it off, open the app, and it should go
+- [ ] Block the friend, then have them send something
 - [ ] Walk away from an offer, close the sheet, then Undo it from the home screen
 - [ ] Add each widget, change something in the app, and see it follow. Flip the
       large one. Tap a name in it. Hold down the app's icon and try the sizes there
@@ -377,7 +432,7 @@ The Full Shake is free. On two real phones:
 - [ ] In Messages, start an offer and tap from Amount to What for? The keyboard
       should stay up. It closed by itself once in about ten Simulator runs
 
-## 12. Send it
+## 13. Send it
 
 1. On the 1.0 page, pick the build.
 2. Make sure The Full Shake is in the same submission.
@@ -389,7 +444,8 @@ The Full Shake is free. On two real phones:
 | --- | --- |
 | It's a loan app (3.2.1) | It doesn't offer or broker loans. It records what two friends agreed. Point to the disclaimer and the 36% cap |
 | It should use in-app purchase for payments (3.1.1) | Friends repaying each other happens outside the app, in payment apps. The only thing sold is The Full Shake, through Apple |
-| It's a website in a wrapper (4.2) | Point to the iMessage extension, the document camera with on-device text recognition, widgets, haptics, stickers, local notifications, and that it works offline |
+| It's a website in a wrapper (4.2) | Point to the iMessage extension, the document camera with on-device text recognition, widgets, iCloud sharing with notifications, haptics, stickers, and that it works offline |
+| It needs moderation (1.2) | People only hear from friends they invited, one at a time, and both have to say yes. Nothing is public. Disconnect, Block and Report are under Connected on a friend's page |
 | They can't find the purchase (2.1) | Settings button, top right of the home screen > The Full Shake |
 
 ## After release
@@ -400,5 +456,7 @@ The Full Shake is free. On two real phones:
   that, the link goes nowhere.
 - Starting April 2027, apps built with the iOS 27.1 SDK or later also need
   screenshots for iPhone Duo.
+- If an update changes what iCloud stores, deploy the setup again (step 10) before
+  releasing it.
 - In each update, raise `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, and
   write What's New.
