@@ -9,7 +9,7 @@ import type { ChatEvent } from "../lib/chat";
 import { buildBackup, restoreBackup } from "../lib/export";
 import { setFeelPlayer } from "../lib/feel";
 import { setOcrProvider, type OcrTextBox } from "../lib/ocr";
-import { nativeExtras, setNativeExtras } from "../lib/platform";
+import { nativeExtras, setNativeExtras, type RoomLetter, type RoomPage } from "../lib/platform";
 import { setReminderScheduler } from "../lib/reminders";
 import { bubbleWords, drawBubble } from "../imessage/bubble";
 import { shareLine } from "../lib/shareLink";
@@ -18,6 +18,8 @@ import { buildSnapshot, playChatEvents } from "./chat";
 import { startCourier } from "./courier";
 import { collectMail, pathForAlert } from "./mail";
 import { syncAllNativeReminders } from "./reminders/api";
+import { buildBrief } from "./trips/brief";
+import { collectRooms } from "./trips/shared";
 import { setUnlock, watchUnlock } from "./unlock";
 
 interface BubbleCall {
@@ -34,6 +36,13 @@ interface BubbleCall {
 interface Mailbag {
   mail: { uid: string; inbox: string; code: string }[];
   gone: string[];
+}
+
+/** iCloud keeps text, so words for some in particular go as JSON. */
+type LetterCall = Omit<RoomLetter, "lines"> & { lines?: string };
+
+interface Rooms {
+  pages: RoomPage[];
 }
 
 interface PhoneCalls {
@@ -67,6 +76,16 @@ interface PhoneCalls {
   closeInbox(o: { inbox?: string; outbox?: string }): Promise<void>;
   alertStatus(): Promise<{ alerts: "on" | "off" | "unasked" }>;
   askForAlerts(): Promise<void>;
+  // And these are for shared groups: Rooms in lib/platform.ts, App/Rooms.swift.
+  openRoom(o: { room: string; name: string }): Promise<void>;
+  letIntoRoom(o: { room: string }): Promise<{ link: string; guest: string }>;
+  shutOutOfRoom(o: { room: string; guest: string }): Promise<void>;
+  /** Nothing `left` means there's no room anymore. */
+  postToRoom(o: { room: string; letters: LetterCall[] }): Promise<{ left?: Record<string, number> }>;
+  readRooms(o: { rooms: { room: string; name: string; since?: string }[] }): Promise<Rooms>;
+  closeRoom(o: { room: string }): Promise<void>;
+  /** Who's who, for their alerts (features/trips/brief.ts). */
+  writeGroups(o: { json: string }): Promise<void>;
   /** What the widgets show (lib/board.ts). */
   writeBoard(o: { json: string }): Promise<void>;
   /** The safety copy, kept where only this app can see it. */
@@ -139,7 +158,7 @@ function goTo(path: string | undefined): void {
     });
   } else if (
     path &&
-    /^(unlock|scan|deal\/new|(person|deal|debt)\/\d+|open\/tab[12]-[\w-]+)$/.test(path)
+    /^(unlock|scan|groups|deal\/new|(person|deal|debt|group)\/\d+|open\/tab[12]-[\w-]+)$/.test(path)
   ) {
     location.hash = `#/${path}`;
   }
@@ -152,7 +171,8 @@ declare global {
     onUnlock?: (owned: boolean) => void;
     /** Called by Swift when a link or an alert opens the app while it's running. */
     onOpen?: (path: string) => void;
-    /** Called by Swift when a friend's mail lands while the app is open. */
+    /** Called by Swift when something from a friend or a group lands while the
+     *  app is open. */
     onMail?: () => void;
   }
 }
@@ -187,7 +207,8 @@ function queueCatchUp(): void {
   catchingUp = catchingUp
     .then(catchUpWithChat)
     .catch((err) => console.error(err))
-    .then(collectMail);
+    .then(collectMail)
+    .then(collectRooms);
 }
 
 export function startNative(): void {
@@ -248,6 +269,23 @@ export function startNative(): void {
       alerts: async () => (await phone.alertStatus()).alerts,
       askForAlerts: () => phone.askForAlerts(),
     },
+    rooms: {
+      open: (o) => phone.openRoom(o),
+      letIn: (room) => phone.letIntoRoom({ room }),
+      shutOut: (o) => phone.shutOutOfRoom(o),
+      post: async (room, letters) => {
+        const { left } = await phone.postToRoom({
+          room,
+          letters: letters.map(({ lines, ...l }) => ({
+            ...l,
+            ...(lines && { lines: JSON.stringify(lines) }),
+          })),
+        });
+        return left ?? null;
+      },
+      read: async (rooms) => (await phone.readRooms({ rooms })).pages,
+      close: (room) => phone.closeRoom({ room }),
+    },
   });
 
   window.onUnlock = (owned) => setUnlock({ owned });
@@ -273,6 +311,7 @@ export function startNative(): void {
   // Keep the iMessage side and the widgets up to date as things change here.
   keepWritten(buildSnapshot, (json) => phone.writeSnapshot({ json }));
   const redraw = keepWritten(buildBoard, (json) => phone.writeBoard({ json }));
+  keepWritten(buildBrief, (json) => phone.writeGroups({ json }));
   watchUnlock(redraw);
   // Interest adds up by the day, so a new day can change the numbers by itself.
   document.addEventListener("visibilitychange", redraw);

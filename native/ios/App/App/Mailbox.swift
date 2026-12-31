@@ -22,12 +22,9 @@ enum Mailbox {
 
     private static let kind = "Letter"
 
-    /// Made on first use: nobody who hasn't connected with a friend touches iCloud.
-    private static let container = CKContainer(
-        identifier: Bundle.main.object(forInfoDictionaryKey: "CloudContainer") as? String ?? ""
-    )
-    private static var mine: CKDatabase { container.privateCloudDatabase }
-    private static var theirs: CKDatabase { container.sharedCloudDatabase }
+    private static var container: CKContainer { Cloud.container }
+    private static var mine: CKDatabase { Cloud.mine }
+    private static var theirs: CKDatabase { Cloud.theirs }
 
     // MARK: Connecting
 
@@ -54,7 +51,7 @@ enum Mailbox {
             guard let made = try saved[share.recordID]?.get() as? CKShare, let link = link(to: made) else {
                 throw Trouble("iCloud didn't make the invite. Try again.")
             }
-            await watch(inbox, name: name)
+            await watch(inbox, name: name, for: kind, orElse: "Sent you something.")
             return link
         } catch {
             _ = try? await mine.deleteRecordZone(withID: CKRecordZone.ID(zoneName: inbox))
@@ -64,14 +61,18 @@ enum Mailbox {
 
     private static func link(to share: CKShare) -> URL? {
         guard share.publicPermission == .none else { return share.url }
-        // The same as share.oneTimeURL(for:), which Swift only offers from iOS 26.
-        // The call itself has been there since 18.
+        guard #available(iOS 18.0, *) else { return nil }
+        return share.participants.lazy.filter { $0.role != .owner }
+            .compactMap { oneTimeLink(to: share, for: $0.participantID) }.first
+    }
+
+    /// The same as share.oneTimeURL(for:), which Swift only offers from iOS 26. The
+    /// call itself has been there since 18.
+    @available(iOS 18.0, *)
+    static func oneTimeLink(to share: CKShare, for guest: String) -> URL? {
         let oneTimeURL = NSSelectorFromString("oneTimeURLForParticipantID:")
-        guard #available(iOS 18.0, *), share.responds(to: oneTimeURL) else { return nil }
-        for guest in share.participants where guest.role != .owner {
-            if let link = share.perform(oneTimeURL, with: guest.participantID)?.takeUnretainedValue() as? URL { return link }
-        }
-        return nil
+        guard share.responds(to: oneTimeURL) else { return nil }
+        return share.perform(oneTimeURL, with: guest)?.takeUnretainedValue() as? URL
     }
 
     /// Takes up a friend's link. Resolves to where to write to them.
@@ -107,8 +108,7 @@ enum Mailbox {
     /// Throws out an inbox of mine, and leaves one of theirs.
     static func close(inbox: String?, outbox: String?) async throws {
         if let inbox {
-            forget(inbox)
-            _ = try? await mine.deleteSubscription(withID: inbox)
+            await unwatch(inbox)
             do {
                 _ = try await mine.deleteRecordZone(withID: CKRecordZone.ID(zoneName: inbox))
             } catch {
@@ -146,7 +146,7 @@ enum Mailbox {
 
     /// Leaving the app is what sends the last thing you did, so this keeps it going
     /// until that's through.
-    @MainActor private final class MoreTime {
+    @MainActor final class MoreTime {
         private var id = UIBackgroundTaskIdentifier.invalid
 
         init() {
@@ -189,7 +189,7 @@ enum Mailbox {
                     since = page.changeToken
                     more = page.moreComing
                 }
-                if watching[inbox] != name { await watch(inbox, name: name) }
+                await watch(inbox, name: name, for: kind, orElse: "Sent you something.")
             } catch {
                 guard isGone(error) else { throw words(for: error) }
                 gone.append(inbox)
@@ -205,55 +205,64 @@ enum Mailbox {
 
     // MARK: Alerts
 
-    /// Which inboxes set off alerts, and the name each is under.
-    private static var watching: [String: String] {
+    /// Which places set off alerts, and the name each is under.
+    static var watching: [String: String] {
         get { UserDefaults.standard.dictionary(forKey: "watching") as? [String: String] ?? [:] }
         set { UserDefaults.standard.set(newValue, forKey: "watching") }
     }
 
-    private static func forget(_ inbox: String) { watching[inbox] = nil }
+    static func unwatch(_ place: String) async {
+        watching[place] = nil
+        _ = try? await mine.deleteSubscription(withID: place)
+    }
 
-    /// Asks iCloud for an alert whenever something lands in an inbox. The title is
-    /// my name for them, set here, so nobody can sign as someone else. The words
-    /// under it come with the letter. If it doesn't work, the next read tries again.
-    private static func watch(_ inbox: String, name: String) async {
-        let zone = CKRecordZone.ID(zoneName: inbox)
+    /// Asks iCloud for an alert whenever something lands in a zone of mine. The title
+    /// is my name for it, set here, so nobody can sign as someone else. The words
+    /// under it come with the letter, and in a group they get a name put in front on
+    /// the way in (Alerts/). If it doesn't work, the next read tries again.
+    static func watch(_ place: String, name: String, for kind: String, orElse plainWords: String) async {
+        guard watching[place] != name else { return }
+        let zone = CKRecordZone.ID(zoneName: place)
         #if DEBUG
         // While in development, iCloud learns what a letter looks like from the first
         // one it sees, and has to before it can watch for them. An empty one is
-        // skipped by `read`.
+        // skipped by whoever reads it.
         let sample = CKRecord(recordType: kind, recordID: CKRecord.ID(recordName: "sample", zoneID: zone))
         sample["code"] = ""
         sample["line"] = ""
+        if kind != Self.kind { sample["lines"] = "" }
         if (try? await mine.save(sample)) != nil { _ = try? await mine.deleteRecord(withID: sample.recordID) }
         #endif
 
         // One that's already there can't be changed, only replaced.
-        _ = try? await mine.deleteSubscription(withID: inbox)
+        _ = try? await mine.deleteSubscription(withID: place)
         let words = CKSubscription.NotificationInfo()
         words.title = name
         words.alertLocalizationKey = "LETTER"
         words.alertLocalizationArgs = ["line"]
         words.soundName = "default"
+        words.shouldSendMutableContent = kind != Self.kind
         let each = CKQuerySubscription(
-            recordType: kind, predicate: NSPredicate(value: true), subscriptionID: inbox, options: .firesOnRecordCreation
+            recordType: kind, predicate: NSPredicate(value: true), subscriptionID: place, options: .firesOnRecordCreation
         )
         each.zoneID = zone
         each.notificationInfo = words
         do {
             _ = try await mine.save(each)
         } catch {
-            NSLog("No alerts with words for this inbox: \(error)")
+            NSLog("No alerts with words here: \(error)")
             // Plainer, but it still says who.
             let plain = CKSubscription.NotificationInfo()
             plain.title = name
-            plain.alertBody = "Sent you something."
+            plain.alertBody = plainWords
             plain.soundName = "default"
-            let any = CKRecordZoneSubscription(zoneID: zone, subscriptionID: inbox)
+            plain.shouldSendMutableContent = words.shouldSendMutableContent
+            let any = CKRecordZoneSubscription(zoneID: zone, subscriptionID: place)
+            any.recordType = kind
             any.notificationInfo = plain
             guard (try? await mine.save(any)) != nil else { return }
         }
-        watching[inbox] = name
+        watching[place] = name
     }
 
     static func alerts() async -> String {
@@ -278,21 +287,24 @@ enum Mailbox {
         UIApplication.shared.registerForRemoteNotifications()
     }
 
-    /// The letter an alert is about.
-    static func uid(in alert: UNNotification) -> String? {
-        let about = CKNotification(fromRemoteNotificationDictionary: alert.request.content.userInfo)
-        return (about as? CKQueryNotification)?.recordID?.recordName
+    /// Where to go for what an alert is about: a letter, or a group.
+    static func path(in alert: UNNotification) -> String? {
+        let more = alert.request.content.userInfo
+        if let path = more["path"] as? String { return path }
+        guard let about = CKNotification(fromRemoteNotificationDictionary: more) else { return nil }
+        guard let letter = (about as? CKQueryNotification)?.recordID else { return "groups" }
+        return letter.zoneID.zoneName.hasPrefix("trip-") ? "groups" : "mail/\(letter.recordName)"
     }
 
     // MARK: Trouble
 
-    private static func signedIn() async throws {
+    static func signedIn() async throws {
         let status: CKAccountStatus
         do { status = try await container.accountStatus() } catch { throw words(for: error) }
         switch status {
         case .available: return
-        case .noAccount: throw Trouble("Connecting uses iCloud. Sign in to it in the Settings app, then try again.")
-        case .restricted: throw Trouble("iCloud is turned off for this phone, so connecting won't work here.")
+        case .noAccount: throw Trouble("This uses iCloud. Sign in to it in the Settings app, then try again.")
+        case .restricted: throw Trouble("iCloud is turned off for this phone, so this won't work here.")
         default: throw Trouble("iCloud isn't ready. Open the Settings app and check your Apple Account, then try again.")
         }
     }
@@ -304,19 +316,19 @@ enum Mailbox {
         return error.code
     }
 
-    private static func isGone(_ error: Error) -> Bool {
+    static func isGone(_ error: Error) -> Bool {
         switch code(error) {
         case .zoneNotFound, .userDeletedZone, .unknownItem, .permissionFailure: return true
         default: return false
         }
     }
 
-    private static func words(for error: Error) -> Error {
+    static func words(for error: Error) -> Error {
         if error is Trouble { return error }
         NSLog("iCloud: \(error)")
         switch code(error) {
         case .networkUnavailable, .networkFailure: return Trouble("There's no connection right now. Try again in a bit.")
-        case .quotaExceeded: return Trouble("Your iCloud storage is full, so there's no room for an inbox.")
+        case .quotaExceeded: return Trouble("Your iCloud storage is full, so there's no room for this.")
         case .notAuthenticated: return Trouble("Sign in to iCloud in the Settings app, then try again.")
         default: return Trouble("iCloud didn't go for that. Try again in a bit.")
         }
