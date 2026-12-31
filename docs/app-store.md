@@ -388,6 +388,9 @@ the setup over. Until then connecting fails there with "iCloud didn't go for tha
 It copies the setup, never anyone's messages. What's been deployed can be added to
 later but not taken away.
 
+Friends you connected while running from Xcode show as disconnected in the TestFlight
+version. Connect them again there.
+
 ## 11. Upload a build
 
 1. `npm --prefix native run sync`, then `npm --prefix native run open`.
