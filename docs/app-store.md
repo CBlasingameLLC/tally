@@ -388,27 +388,45 @@ iCloud keeps two copies of an app's setup. Running from Xcode uses the developme
 one. TestFlight and the App Store use the other, which stays empty until you copy
 the setup over. Until then connecting fails there with "iCloud didn't go for that."
 
-1. Run the app from Xcode on two iPhones signed in to **different** Apple Accounts.
-   The one that sends the invite needs iOS 18 or later. The Simulator can be the
-   second phone if you sign it in to another account in its Settings app.
-2. On the first, add the other person, open their page and tap **Invite**. Open the
-   link on the second and tap **Connect**. Send one offer each way.
-3. On the first, start a group with that friend in it, tap **Share this group**, and
-   tap **I'm in** on the second. Add an expense on each phone, record a payment on one,
-   and tap **Got it** on the other. Steps 2 and 3 are how iCloud learns what each kind
-   of message looks like, so don't skip any of it.
-4. Sign in to the [CloudKit Console](https://icloud.developer.apple.com), open
+One iPhone is enough for this part. It needs iOS 18 or later, to be signed in to
+iCloud, and to be running the app from Xcode.
+
+1. Add a friend by name, open their page and tap **Invite**. When the sheet with the
+   message comes up, close it. Nobody has to get the invite: making it is what teaches
+   iCloud the first kind of message.
+2. Start a group with that friend in it, tap **Share this group**, then **Share it**.
+   Add one expense and leave the group open for ten seconds. That's the other two kinds.
+3. Sign in to the [CloudKit Console](https://icloud.developer.apple.com), open
    **CloudKit Database**, and choose `iCloud.com.cblasingame.spitshake` at the top.
-5. On the left, choose **Deploy Schema Changes**. It should list three new record
-   types: `Letter` with the fields `code` and `line`, `Entry` with `code`, `line` and
-   `lines`, and `Fact` with `code`. If one is missing, go back to step 2 or 3. Click
+   Under Schema, on the left, click **Record Types**. Don't deploy until all four of
+   these are there:
+
+   | Record type | Fields |
+   | --- | --- |
+   | `Letter` | `code`, `line` |
+   | `Entry` | `code`, `line`, `lines` |
+   | `Fact` | `code` |
+   | `cloudkit.share` | iCloud's own |
+
+   The fields are all Strings. If one of the first three is missing, do step 1 or 2
+   again, or add it there by hand. `cloudkit.share` can't be added by hand. iCloud makes
+   it when an app shares something, and without it nobody can connect in TestFlight. If
+   steps 1 and 2 didn't bring it up, run the app from Xcode on a second phone or a
+   Simulator signed in to another Apple Account, open the invite there, and tap
+   **Connect**.
+4. On the left, choose **Deploy Schema Changes**, look over the list, and click
    **Deploy**.
 
 It copies the setup, never anyone's messages. What's been deployed can be added to
 later but not taken away.
 
-Friends you connected while running from Xcode show as disconnected in the TestFlight
-version, and groups you shared stop being shared. Connect them again there.
+The two copies can't reach each other. Your phone needs the TestFlight version too
+before it can connect with a friend who has that one. Friends you invited and groups
+you shared while running from Xcode don't carry over, so invite and share again there.
+
+If connecting still fails in TestFlight with "iCloud didn't go for that," look at the
+Console's Production copy: all four should be there too. Deploy again even if it says
+there's nothing new.
 
 ## 11. Upload a build
 
@@ -424,8 +442,23 @@ built into iOS.
 
 ## 12. Try it before Apple does
 
-TestFlight > Internal Testing > add yourself and one friend. In TestFlight, buying
-The Full Shake is free. On two real phones:
+Do step 10 first. A friend who gets the app earlier can use everything except
+connecting and shared groups.
+
+1. In App Store Connect, open **Users and Access** and click **+**. Add the friend with
+   the **Marketing** role and access to Spitshake only. They have to accept the email
+   before the next step. An individual account can do this too.
+2. **Apps** > Spitshake > **TestFlight**. Click **+** next to **Internal Testing**, name
+   the group, and turn on automatic distribution.
+3. In the group, click **Invite Testers** and add yourself and the friend. Both of you
+   accept in the TestFlight app. Internal testers don't wait for App Review.
+4. Before you install it over the copy from Xcode: Settings > **Export backup**.
+
+For a friend who shouldn't be in your App Store Connect at all, use **External Testing**
+instead. It takes a test description, a feedback email, and Apple's review of the first
+build.
+
+In TestFlight, buying The Full Shake is free. On two real phones:
 
 - [ ] Close the app and open it cold, five times. The first screen should always
       appear within a few seconds
