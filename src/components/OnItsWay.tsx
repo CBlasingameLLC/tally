@@ -1,15 +1,13 @@
 import { useOutgoing } from "../features/courier";
-import { undoFor } from "../features/untold";
 import { listNames } from "../lib/format";
-import { firstName } from "../lib/who";
 import { Icon } from "./Icon";
 
-/** Says my last move is headed to a connected friend, while it can still be
- *  taken back, and then that it got there. */
+/** Says my last move is headed to a connected friend or a group, while it can
+ *  still be taken back, and then that it got there. */
 export function OnItsWay() {
   const { waiting, sending, sentTo } = useOutgoing();
-  const names = [...new Set(waiting.map((i) => firstName(i.person.name)))];
-  const undos = waiting.flatMap((i) => undoFor(i) ?? []);
+  const names = [...new Set(waiting.filter((p) => !p.quiet).map((p) => p.to))];
+  const undos = waiting.flatMap((p) => p.undo ?? []);
   const words =
     names.length > 0
       ? `Sending to ${listNames(names)}`

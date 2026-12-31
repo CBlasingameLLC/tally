@@ -66,16 +66,28 @@ final class WidgetTests: XCTestCase {
         let icon = home.icons[name].firstMatch
         if !icon.waitForExistence(timeout: 20) { home.swipeLeft() }
         XCTAssertTrue(icon.waitForExistence(timeout: 20), home.debugDescription)
-        icon.press(forDuration: 1.5)
-        look("home-1-menu")
-        press(home.buttons["Edit Home Screen"])
-        press(home.buttons["Edit"])
-        press(home.buttons["Add Widget"])
-        let search = home.searchFields.firstMatch
-        press(search)
-        search.typeText(name)
+        let row = home.cells.matching(NSPredicate(format: "label == %@", name)).firstMatch
+        // iOS takes several minutes after an install to learn which widgets an app
+        // has, and the gallery only looks when it opens. So open it until it knows.
+        let deadline = Date().addingTimeInterval(420)
+        while true {
+            if !home.buttons["Edit"].waitForExistence(timeout: 5) {
+                icon.press(forDuration: 1.5)
+                look("home-1-menu")
+                press(home.buttons["Edit Home Screen"])
+            }
+            press(home.buttons["Edit"])
+            press(home.buttons["Add Widget"])
+            let search = home.searchFields.firstMatch
+            press(search)
+            search.typeText(name)
+            if row.waitForExistence(timeout: 20) || Date() > deadline { break }
+            look("home-2-not-yet")
+            XCUIDevice.shared.press(.home)
+            sleep(3)
+        }
         look("home-2-gallery")
-        press(home.cells.matching(NSPredicate(format: "label == %@", name)).firstMatch)
+        press(row)
         sleep(3)
         look("home-3-first")
         press(home.buttons.matching(NSPredicate(format: "label ENDSWITH 'Add Widget'")).firstMatch)

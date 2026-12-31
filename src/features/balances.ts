@@ -2,8 +2,9 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db, peekSettings } from "../db/db";
 import { ME_ID, type Debt } from "../db/models";
 import { signedBalanceCents } from "../lib/debtMath";
-import { ledgerEntriesForTrip } from "./trips/api";
-import { pairwiseNetCents, participantNetCents } from "../lib/tripSplit";
+import { settleUp } from "../lib/room";
+import { ledgerEntriesForTrip, tripNets } from "./trips/api";
+import { participantNetCents } from "../lib/tripSplit";
 
 /** A debt's signed live balance, with its payments loaded. */
 async function signedBalanceOf(debt: Debt): Promise<number> {
@@ -44,8 +45,13 @@ async function sharedTripContributions(personId: number): Promise<TripContributi
   const contributions: TripContribution[] = [];
   for (const trip of myTrips) {
     if (!trip.participantIds.includes(personId)) continue;
-    const entries = await ledgerEntriesForTrip(trip.id!);
-    const netCents = pairwiseNetCents(entries, ME_ID, personId);
+    // Who paid for what doesn't matter here, only who pays whom to get even. If
+    // the group says I'm square, nobody's tab may say otherwise.
+    let netCents = 0;
+    for (const s of settleUp(trip, await tripNets(trip))) {
+      if (s.fromParticipantId === personId && s.toParticipantId === ME_ID) netCents += s.amountCents;
+      if (s.fromParticipantId === ME_ID && s.toParticipantId === personId) netCents -= s.amountCents;
+    }
     if (netCents === 0) continue;
     contributions.push({
       tripId: trip.id!,

@@ -128,6 +128,8 @@ body {
 button,
 a.btn,
 a.row,
+.face-card,
+.bubble,
 .tug,
 .chip,
 .pick {
@@ -446,6 +448,8 @@ button {
 .swatch,
 a.row,
 button.row,
+.face-card,
+.bubble,
 .tug,
 .hero-pills-link {
   --lip-size: 4px;
@@ -464,6 +468,8 @@ button.row,
 .swatch:active,
 a.row:active,
 button.row:active,
+.face-card:active,
+.bubble:active,
 .tug:active,
 .hero-pills-link:active {
   --lip-size: 1px;
@@ -1283,6 +1289,276 @@ a.btn.block {
 .scan p {
   margin: 0;
   line-height: 1.4;
+}
+
+/* ---------- Groups: the group chat, with the math done ---------- */
+.row.still {
+  cursor: default;
+}
+.unread {
+  color: var(--accent);
+}
+/* Everyone, side by side, running off the edge when there are a lot of them. */
+.faces {
+  display: flex;
+  gap: 8px;
+  margin: 0 calc(-1 * var(--gap));
+  padding: 0 var(--gap) 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.faces::-webkit-scrollbar,
+.dock.quick::-webkit-scrollbar {
+  display: none;
+}
+.face-card {
+  flex: 1 0 92px;
+  max-width: 132px;
+  min-width: 0;
+  border: 0;
+  border-radius: var(--radius);
+  padding: 12px 8px 14px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  cursor: pointer;
+}
+.face {
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--them);
+  color: var(--on-them);
+  font-weight: 900;
+}
+.face-card.me .face {
+  background: var(--me);
+  color: var(--on-me);
+}
+.face-name {
+  margin-top: 6px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.face-card .amount {
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.face-tag {
+  min-height: 1.2em;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.thread,
+.thread-items {
+  display: flex;
+  flex-direction: column;
+}
+.thread {
+  gap: 6px;
+}
+.thread-items {
+  gap: 10px;
+}
+.thread-day {
+  margin: 10px 0 10px;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.said {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.said.mine {
+  flex-direction: row-reverse;
+}
+.bubble {
+  max-width: 84%;
+  min-width: 56%;
+  border: 0;
+  border-radius: 22px 22px 22px 7px;
+  padding: 11px 16px 15px 14px;
+  background: var(--them);
+  color: var(--on-them);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: grid;
+  gap: 3px;
+}
+.mine .bubble {
+  border-radius: 22px 22px 7px 22px;
+  background: var(--me);
+  color: var(--on-me);
+}
+.bubble-who {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.bubble-main {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.bubble-main > svg {
+  flex: none;
+}
+.bubble-main .grow {
+  flex: 1;
+  min-width: 0;
+}
+.bubble-what,
+.bubble-cost {
+  display: block;
+}
+.bubble-what {
+  font-weight: 500;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.bubble-cost {
+  font-size: 1.65rem;
+  line-height: 1.1;
+  font-weight: 900;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+.bubble-part {
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+.bubble-by {
+  font-size: 0.85rem;
+}
+.bubble-photo {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.fresh {
+  align-self: center;
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--go);
+  color: var(--on-go);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+/* Payments, and people coming in: what a chat puts between the bubbles. */
+.thread-line {
+  align-self: center;
+  max-width: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  text-align: center;
+}
+.thread-line.paid {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 340ms var(--spring);
+}
+.thread-line.paid:active {
+  transform: scale(0.96);
+  transition-duration: 60ms;
+}
+.thread-line.paid svg {
+  flex: none;
+}
+
+/* The things people split most, one tap away. */
+.dock.quick {
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Lets the keys sink without being cut off. */
+  padding-top: 10px;
+}
+.dock.quick .btn {
+  flex: 0 0 auto;
+  min-width: 74px;
+  min-height: 64px;
+  padding: 9px 8px 12px;
+  border-radius: 18px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  font-size: 0.82rem;
+}
+
+.with-icon-field {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.with-icon-field > svg {
+  flex: none;
+}
+.with-icon-field > input {
+  flex: 1;
+}
+.big-money {
+  font-size: 2.8rem;
+  line-height: 1.05;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.lines {
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  padding: 8px 16px;
+}
+.lines > .line {
+  padding: 7px 0;
+}
+.lines > .line > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lines > .line > :last-child {
+  flex: none;
+}
+.lines + .section-title {
+  margin: 16px 2px 8px;
+}
+.line.total {
+  margin-top: 4px;
+  padding-top: 11px;
+  border-top: 2px solid var(--border);
+}
+.receipt-photo {
+  display: block;
+  width: 100%;
+  margin-top: 16px;
+  border-radius: var(--radius);
 }
 
 /* ---------- Deals: their side, your side, and a handshake between ---------- */

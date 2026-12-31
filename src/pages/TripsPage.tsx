@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { Header } from "../components/Header";
 import { Modal } from "../components/Modal";
@@ -8,56 +8,17 @@ import { useSettings } from "../features/settings";
 import {
   addTrip,
   useParticipantOptions,
-  useTripParticipantNets,
   useTrips,
 } from "../features/trips/api";
-import { formatMoney } from "../lib/format";
 import { ME_ID } from "../db/models";
-import type { Trip } from "../db/models";
 import { smooth } from "../lib/smooth";
 import { Art } from "../components/Art";
-
-function TripRow({ trip }: { trip: Trip }) {
-  const nets = useTripParticipantNets(trip.id);
-  const isParticipant = trip.participantIds.includes(ME_ID);
-  const myNet = nets?.find((n) => n.participantId === ME_ID)?.netCents;
-
-  return (
-    <Link className="row" to={`/group/${trip.id}`}>
-      <span className="avatar">
-        <Icon name="group" size={22} />
-      </span>
-      <span className="grow">
-        <span className="title">{trip.name}</span>
-        <br />
-        <span className="meta">
-          {trip.participantIds.length}{" "}
-          {trip.participantIds.length === 1 ? "person" : "people"}
-          {trip.status === "settled" ? " · settled" : ""}
-        </span>
-      </span>
-      {isParticipant ? (
-        <span
-          className={`amount ${
-            !myNet ? "" : myNet > 0 ? "pos" : "neg"
-          }`}
-        >
-          {myNet === undefined
-            ? "…"
-            : myNet === 0
-              ? "—"
-              : formatMoney(Math.abs(myNet), trip.currency)}
-        </span>
-      ) : (
-        <span className="pill">Not you</span>
-      )}
-    </Link>
-  );
-}
+import { GroupRow } from "../components/group/GroupRow";
 
 export function TripsPage() {
   const trips = useTrips();
-  const [adding, setAdding] = useState(false);
+  const [search] = useSearchParams();
+  const [adding, setAdding] = useState(search.has("new"));
 
   return (
     <div className="app">
@@ -66,7 +27,7 @@ export function TripsPage() {
         {trips && trips.length > 0 ? (
           <div className="list" ref={smooth}>
             {trips.map((t) => (
-              <TripRow key={t.id} trip={t} />
+              <GroupRow key={t.id} trip={t} />
             ))}
           </div>
         ) : (
@@ -74,8 +35,8 @@ export function TripsPage() {
             <Art name="hands" />
             <p>No groups yet.</p>
             <p className="muted">
-              Start one to split costs across a group — "Mexico Trip," a
-              roommate house fund, anything with more than one person.
+              A trip, a house, a big weekend: anything where more than two
+              people keep paying for things.
             </p>
           </div>
         )}
@@ -96,6 +57,7 @@ export function TripsPage() {
 
 function AddTripModal({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
+  const [search] = useSearchParams();
   const settings = useSettings();
   const options = useParticipantOptions();
   const [name, setName] = useState("");
@@ -134,7 +96,8 @@ function AddTripModal({ onClose }: { onClose: () => void }) {
       participantIds: selected,
     });
     onClose();
-    navigate(`/group/${id}`);
+    // From Home, going back should skip the empty form.
+    navigate(`/group/${id}`, { replace: search.has("new") });
   }
 
   return (
@@ -145,8 +108,9 @@ function AddTripModal({ onClose }: { onClose: () => void }) {
           id="trip-name"
           autoFocus
           value={name}
+          maxLength={100}
           onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Mexico Trip"
+          placeholder="e.g. Cabo"
         />
       </div>
       <div className="field">
@@ -158,7 +122,7 @@ function AddTripModal({ onClose }: { onClose: () => void }) {
         />
       </div>
       <div className="field">
-        <label>Who's on this trip?</label>
+        <label>Who's in it?</label>
         <div className="chip-list">
           {options?.map((o) => (
             <button
@@ -172,8 +136,7 @@ function AddTripModal({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <p className="muted" style={{ fontSize: "0.8rem", marginTop: 8 }}>
-          You don't have to include yourself — a trip can be a ledger for a
-          group you're tracking on behalf of, not financially part of.
+          Leave yourself out if you're only keeping track for the others.
         </p>
       </div>
       <div className="field">
@@ -193,7 +156,7 @@ function AddTripModal({ onClose }: { onClose: () => void }) {
       </div>
       {error && <p style={{ color: "var(--negative)" }}>{error}</p>}
       <button className="btn primary block" onClick={save}>
-        Create trip
+        Start it
       </button>
     </Modal>
   );

@@ -19,7 +19,8 @@ Runs as a website (PWA) and as an **iPhone app with an iMessage extension**
   A link carries its details, so anyone who has it can read them.
 - **Connecting with a friend is opt-in**, one at a time, and both have to say yes.
   After that, what you do on a tab you share goes to them by itself a few seconds
-  later, through an iCloud inbox only the two of you can open.
+  later, through an iCloud inbox only the two of you can open. Sharing a group works
+  the same way: everyone in it says yes first, and only they can see it.
 - **One narrow, opt-in network exception:** the Currency Calculator can fetch
   a live exchange rate, but only when you tap "Fetch today's rate" — never
   automatically or in the background. That request sends nothing but a
@@ -36,7 +37,8 @@ Runs as a website (PWA) and as an **iPhone app with an iMessage extension**
 - vite-plugin-pwa (installable, offline)
 - Vitest (unit tests, plus two-phone tests over an in-memory database)
 - Capacitor 9 plus a few small pieces of Swift (`native/`): a plugin for what the
-  web can't do, the iCloud inboxes, the iMessage extension, and the widgets
+  web can't do, the iCloud inboxes and groups, the iMessage extension, the widgets,
+  and alerts from groups
 
 Money is stored everywhere as **integer cents**; interest rates are annual
 decimals (`0.05` = 5%/yr).
@@ -63,8 +65,8 @@ npm --prefix native run open   # opens Xcode
 ```
 
 Put your team in `native/ios/App/Local.xcconfig` (git ignores it), with the Team ID
-from developer.apple.com > Membership. It signs the app, the iMessage extension and
-the widgets:
+from developer.apple.com > Membership. It signs the app, the iMessage extension,
+the widgets and the alerts:
 
 ```
 DEVELOPMENT_TEAM = ABCDE12345
@@ -173,7 +175,11 @@ hall of fame. Whatever gets added to it later is included.
   phones: one invite, and offers, payments, receipts and nudges go straight to a
   friend's app with an alert that says what it's about; five seconds to undo;
   disconnect, block and report.
-- **Next:** App Store listing, trips everyone in the group can add to.
+- **Phase 15 — Shared groups** ✅ built, not yet tried between real phones: share
+  a group and everyone in it adds what they paid for, like a group chat with the
+  math done; one tap for a ride, food or a stay; alerts with your part of it; a
+  payment counts once the person who's owed says it arrived.
+- **Next:** trying it all on real phones, then the App Store listing.
 
 Also queued from real-device testing feedback: visible settlement-offset
 notes on regular debts.
@@ -181,7 +187,8 @@ notes on regular debts.
 See the project structure under `src/`: `db/` (models + Dexie), `lib/`
 (`finance`, `format`, `export`, `platform`, `ocr`, `reminders`, `tripSplit`,
 `stats`, `currency`, `debtMath`, `messages`, `deal`, `split`, `payLinks`,
-`nudge`, `chat`, `mailLine`, `tug`, `feel`, `palettes`, `pan`, `who`, `linkCards`, `board`), `features/` (people, debts, payments, receipts,
+`nudge`, `chat`, `mailLine`, `tug`, `feel`, `palettes`, `pan`, `who`, `linkCards`, `board`,
+`wire`, `room`, `thread`, `expenseKind`), `features/` (people, debts, payments, receipts,
 reminders, trips, deals, splits, favors, repeats, identity, stats, balances,
 settings, chat, native, unlock, untold, mail, courier, board), `imessage/` (the screens inside Messages), `pages/`
 (including the Currency Calculator and the standalone Stats page), and

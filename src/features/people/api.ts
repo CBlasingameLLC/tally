@@ -3,6 +3,7 @@ import { db } from "../../db/db";
 import type { Person } from "../../db/models";
 import { deleteDebts } from "../debts/api";
 import { closeInboxes } from "../mail";
+import { isShared } from "../../lib/room";
 import { removeFromDraftSplits } from "../splits/api";
 import { hasTripActivity, removeTripParticipant } from "../trips/api";
 
@@ -39,6 +40,7 @@ export async function deletePerson(id: number): Promise<void> {
   const trips = await db.trips.where("participantIds").equals(id).toArray();
   const blocking: string[] = [];
   for (const trip of trips) {
+    if (isShared(trip)) throw new Error(`You're both in "${trip.name}". Take them out of it, or leave it, first.`);
     if (await hasTripActivity(trip.id!, id)) blocking.push(`"${trip.name}"`);
   }
   const posted = await db.splits

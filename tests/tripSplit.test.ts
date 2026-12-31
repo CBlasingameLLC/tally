@@ -109,6 +109,19 @@ describe("pairwiseNetCents / participantNetCents", () => {
 });
 
 describe("simplifyDebts", () => {
+  it("breaks ties the same way whatever the ids are and whoever comes first", () => {
+    const names = ["ana", "bo", "cy", "di"];
+    const cents = { ana: -500, bo: -500, cy: 500, di: 500 };
+    const onAPhone = (ids: number[]) => {
+      const nets = names.map((n, i) => ({ participantId: ids[i], netCents: cents[n as "ana"] }));
+      const nameOf = (id: number) => names[ids.indexOf(id)];
+      nets.sort((a, b) => a.participantId - b.participantId);
+      return simplifyDebts(nets, nameOf).map((s) => [nameOf(s.fromParticipantId), nameOf(s.toParticipantId)]);
+    };
+    expect(onAPhone([0, 1, 2, 3])).toEqual([["ana", "cy"], ["bo", "di"]]);
+    expect(onAPhone([9, 0, 7, 2])).toEqual(onAPhone([0, 1, 2, 3]));
+  });
+
   it("returns nothing when everyone is already settled", () => {
     expect(
       simplifyDebts([

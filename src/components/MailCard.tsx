@@ -3,6 +3,7 @@ import { db } from "../db/db";
 import type { Mail, Person } from "../db/models";
 import { disconnect, mailPath, useMail, yesItsThem } from "../features/mail";
 import { usePeople } from "../features/people/api";
+import { collectRooms } from "../features/trips/shared";
 import { mailLine } from "../lib/mailLine";
 import { decodeMessage } from "../lib/messages";
 import { smooth } from "../lib/smooth";
@@ -49,7 +50,8 @@ function MailCard({ mail, person }: { mail: Mail; person: Person }) {
             className="btn paper"
             data-feel="deal"
             onClick={() =>
-              yesItsThem(mail).catch((err) =>
+              // They may be waiting to get into a group of mine.
+              yesItsThem(mail).then(collectRooms, (err) =>
                 alert(err instanceof Error ? err.message : "That didn't work. Try again."),
               )
             }

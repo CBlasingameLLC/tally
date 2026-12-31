@@ -15,7 +15,11 @@ final class PairingTests: XCTestCase {
         app.launch()
         let page = app.webViews
         let welcome = page.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Got it'")).firstMatch
-        if welcome.waitForExistence(timeout: 120) { welcome.tap() }
+        // Usually a test before this one got past it. Waiting out the full time for it
+        // leaves the app idle for minutes, and the Simulator can stop drawing.
+        let ready = page.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Got it' OR label == 'Split a bill'")).firstMatch
+        XCTAssertTrue(ready.waitForExistence(timeout: 120), app.debugDescription)
+        if welcome.waitForExistence(timeout: 5) { welcome.tap() }
 
         press(page.buttons["Add something"])
         press(page.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add a friend'")).firstMatch)

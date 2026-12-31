@@ -16,7 +16,7 @@ import {
 } from "../features/reminders/api";
 import { useSettings } from "../features/settings";
 import { createSplit, useDraftSplits } from "../features/splits/api";
-import { useTripParticipantNets, useTrips } from "../features/trips/api";
+import { useTrips } from "../features/trips/api";
 import { estimateInBase } from "../lib/currency";
 import { tabAbout } from "../lib/board";
 import { APP_NAME } from "../lib/brand";
@@ -24,11 +24,13 @@ import { currentTerms } from "../lib/deal";
 import { formatMoney, formatMoneyBrief } from "../lib/format";
 import { findEncoded } from "../lib/messages";
 import { describeDue } from "../lib/reminders";
-import { ME_ID, type Person, type Trip } from "../db/models";
+import type { Person } from "../db/models";
 import { smooth } from "../lib/smooth";
 import { Art } from "../components/Art";
 import { SwipeRow } from "../components/SwipeRow";
 import { NudgeSheet } from "../components/NudgeSheet";
+import { GotItCards } from "../components/group/GotIt";
+import { GroupRow } from "../components/group/GroupRow";
 import { MailSection } from "../components/MailCard";
 import { UntoldSection } from "../components/Untold";
 
@@ -171,6 +173,7 @@ export function Home() {
 
         <UntoldSection />
         <MailSection />
+        <GotItCards />
 
         {people.length > 0 ? (
           <div className="list" ref={smooth}>
@@ -248,7 +251,7 @@ function AddMenu({
         {item("addPerson", "Add a friend", "Then write down a debt, a favor, or the rent", onPerson)}
         {item("link", "Open a link", "Paste something a friend sent you", onLink)}
         {item("group", "Start a group", "A trip or a house with lots of expenses", () =>
-          navigate("/groups"),
+          navigate("/groups?new=1"),
         )}
       </div>
     </Modal>
@@ -428,40 +431,10 @@ function TripsSection() {
       </div>
       <div className="list" ref={smooth}>
         {active.slice(0, 3).map((t) => (
-          <TripHomeRow key={t.id} trip={t} />
+          <GroupRow key={t.id} trip={t} />
         ))}
       </div>
     </>
-  );
-}
-
-function TripHomeRow({ trip }: { trip: Trip }) {
-  const nets = useTripParticipantNets(trip.id);
-  const isParticipant = trip.participantIds.includes(ME_ID);
-  const myNet = nets?.find((n) => n.participantId === ME_ID)?.netCents;
-
-  return (
-    <Link className="row" to={`/group/${trip.id}`}>
-      <span className="avatar">
-            <Icon name="group" size={22} />
-          </span>
-      <span className="grow">
-        <span className="title">{trip.name}</span>
-        <br />
-        <span className="meta">{trip.participantIds.length} people</span>
-      </span>
-      {isParticipant ? (
-        <span className={`amount ${!myNet ? "" : myNet > 0 ? "pos" : "neg"}`}>
-          {myNet === undefined
-            ? "…"
-            : myNet === 0
-              ? "—"
-              : formatMoney(Math.abs(myNet), trip.currency)}
-        </span>
-      ) : (
-        <span className="pill">Not you</span>
-      )}
-    </Link>
   );
 }
 

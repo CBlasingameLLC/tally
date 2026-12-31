@@ -13,6 +13,7 @@ import type {
   Split,
   Trip,
   TripExpense,
+  TripOut,
   TripSettlement,
 } from "./models";
 
@@ -30,6 +31,7 @@ export class LedgerDB extends Dexie {
   trips!: Table<Trip, number>;
   tripExpenses!: Table<TripExpense, number>;
   tripSettlements!: Table<TripSettlement, number>;
+  tripOut!: Table<TripOut, number>;
   deals!: Table<Deal, number>;
   splits!: Table<Split, number>;
   favors!: Table<Favor, number>;
@@ -112,6 +114,14 @@ export class LedgerDB extends Dexie {
     });
     // v6 adds what connected friends have sent. Additive.
     this.version(6).stores({ mail: "++id, &uid, personId" });
+    // v7 lets a trip be shared: names for things that hold on every phone, and
+    // what I've done that the others haven't heard. Additive.
+    this.version(7).stores({
+      trips: "++id, uid, status, createdAt, *participantIds",
+      tripExpenses: "++id, uid, tripId, date",
+      tripSettlements: "++id, uid, tripId, date",
+      tripOut: "++id, tripId, uid",
+    });
   }
 }
 

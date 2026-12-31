@@ -85,6 +85,12 @@ describe("the iPhone project", () => {
     expect(read("native/ios/App/Messages/MessagesViewController.swift")).toContain(UNLOCK_NAME);
   });
 
+  it("tells the alerts helper who's who in the terms it knows", () => {
+    const brief = read("src/features/trips/brief.ts").match(/interface GroupBrief \{[^]*?\n\}/)![0];
+    const swift = read("native/ios/App/Alerts/GroupNews.swift").match(/struct Group: Decodable \{[^]*?\n {4}\}/)![0];
+    expect(all(swift, /let (\w+): /g)).toEqual(all(brief, /^ {2}(\w+)\??: /gm));
+  });
+
   it("opens for the links the website makes", () => {
     expect(all(read("native/ios/App/Config.xcconfig"), /^APP_SCHEME = (.*)$/gm)).toEqual([APP_SCHEME]);
   });
@@ -115,6 +121,8 @@ describe("the iPhone project", () => {
     const board = JSON.parse(read("native/ios/App/Widgets/sample-board.json"));
     const rows = [...board.tabs, ...board.waiting, ...board.friends].map((r) => r.path);
     for (const path of [...fixed, ...rows]) expect(opens(path), path).toBe(true);
+    // Where alerts from shared groups lead.
+    for (const path of ["groups", "group/3"]) expect(opens(path), path).toBe(true);
     for (const path of ["settings", "deal/1?send=1", "open/x", "person/1/../../x"]) {
       expect(opens(path), path).toBe(false);
     }

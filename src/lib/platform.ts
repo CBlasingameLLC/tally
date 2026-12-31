@@ -134,6 +134,7 @@ export interface NativeExtras {
   /** Keep the clock and battery readable over a header of this text color. */
   matchStatusBar(header: HTMLElement): void;
   mail: Mailbox;
+  rooms: Rooms;
 }
 
 /** How connected friends reach each other without a link: every friend gets an
@@ -162,6 +163,43 @@ export interface Mailbox {
   alerts(): Promise<"on" | "off" | "unasked">;
   /** Ask to send alerts, or open Settings if they've been turned down. */
   askForAlerts(): Promise<void>;
+}
+
+/** Where a shared trip lives: a place in the iCloud of whoever started it, that
+ *  everyone in the trip can write to. Joining one is `Mailbox.join`, and gives
+ *  the room its owner's name, after a "|". features/trips/shared.ts decides what
+ *  gets left there and what to make of what others leave. */
+export interface Rooms {
+  /** `name` heads its alerts, on every phone that's in it. */
+  open(o: { room: string; name: string }): Promise<void>;
+  /** Make a key to a room of mine, good for one person. `guest` is what to call
+   *  whoever uses it. */
+  letIn(room: string): Promise<{ link: string; guest: string }>;
+  shutOut(o: { room: string; guest: string }): Promise<void>;
+  /** Resolves to when each was left, by iCloud's clock, or null when the room is
+   *  gone or I've been shut out. One that's already there isn't left twice. */
+  post(room: string, letters: RoomLetter[]): Promise<Record<string, number> | null>;
+  /** What's been left in each room since last time. */
+  read(rooms: { room: string; name: string; since?: string }[]): Promise<RoomPage[]>;
+  /** Throw out a room of mine, or leave somebody else's. */
+  close(room: string): Promise<void>;
+}
+
+export interface RoomLetter {
+  key: string;
+  code: string;
+  /** What alerts say: `line`, or something better for some (lib/room.ts). None
+   *  of it means no alert. */
+  line?: string;
+  lines?: Record<string, string>;
+}
+
+export interface RoomPage {
+  room: string;
+  /** `by` is the account it was left with, or "me". */
+  letters: { key: string; code: string; by: string; at: number }[];
+  since?: string;
+  gone?: boolean;
 }
 
 let extras: NativeExtras | null = null;

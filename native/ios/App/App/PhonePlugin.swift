@@ -38,6 +38,13 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(#selector(closeInbox(_:))),
         CAPPluginMethod(#selector(alertStatus(_:))),
         CAPPluginMethod(#selector(askForAlerts(_:))),
+        CAPPluginMethod(#selector(openRoom(_:))),
+        CAPPluginMethod(#selector(letIntoRoom(_:))),
+        CAPPluginMethod(#selector(shutOutOfRoom(_:))),
+        CAPPluginMethod(#selector(postToRoom(_:))),
+        CAPPluginMethod(#selector(readRooms(_:))),
+        CAPPluginMethod(#selector(closeRoom(_:))),
+        CAPPluginMethod(#selector(writeGroups(_:))),
         CAPPluginMethod(#selector(writeBoard(_:))),
         CAPPluginMethod(#selector(saveCopy(_:))),
         CAPPluginMethod(#selector(readCopy(_:))),
@@ -387,6 +394,84 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    // MARK: Shared groups (Rooms.swift)
+
+    @objc func openRoom(_ call: CAPPluginCall) {
+        let room = call.getString("room") ?? "", name = call.getString("name") ?? ""
+        answer(call) {
+            try await Rooms.open(room, name: name)
+            return [:]
+        }
+    }
+
+    @objc func letIntoRoom(_ call: CAPPluginCall) {
+        let room = call.getString("room") ?? ""
+        answer(call) {
+            let (link, guest) = try await Rooms.letIn(to: room)
+            return ["link": link.absoluteString, "guest": guest]
+        }
+    }
+
+    @objc func shutOutOfRoom(_ call: CAPPluginCall) {
+        let room = call.getString("room") ?? "", guest = call.getString("guest") ?? ""
+        answer(call) {
+            try await Rooms.shutOut(guest, of: room)
+            return [:]
+        }
+    }
+
+    @objc func postToRoom(_ call: CAPPluginCall) {
+        let room = call.getString("room") ?? ""
+        let letters = (call.getArray("letters", JSObject.self) ?? []).compactMap { letter -> Rooms.Letter? in
+            guard let key = letter["key"] as? String, let code = letter["code"] as? String else { return nil }
+            return .init(key: key, code: code, line: letter["line"] as? String, lines: letter["lines"] as? String)
+        }
+        answer(call) {
+            guard let left = try await Rooms.post(letters, to: room) else { return [:] }
+            let times: JSObject = left.mapValues { Self.milliseconds($0) }
+            return ["left": times]
+        }
+    }
+
+    @objc func readRooms(_ call: CAPPluginCall) {
+        let rooms = (call.getArray("rooms", JSObject.self) ?? []).compactMap { it -> (room: String, name: String, since: String?)? in
+            guard let room = it["room"] as? String, let name = it["name"] as? String else { return nil }
+            return (room, name, it["since"] as? String)
+        }
+        answer(call) {
+            let pages: [JSObject] = try await Rooms.read(rooms).map { page in
+                let letters: [JSObject] = page.letters.map {
+                    ["key": $0.key, "code": $0.code, "by": $0.by, "at": Self.milliseconds($0.at)]
+                }
+                var it: JSObject = ["room": page.room, "letters": letters, "gone": page.gone]
+                if let since = page.since { it["since"] = since }
+                return it
+            }
+            return ["pages": pages]
+        }
+    }
+
+    @objc func closeRoom(_ call: CAPPluginCall) {
+        let room = call.getString("room") ?? ""
+        answer(call) {
+            try await Rooms.close(room)
+            return [:]
+        }
+    }
+
+    /// Who's who in each group, for their alerts (Alerts/).
+    @objc func writeGroups(_ call: CAPPluginCall) {
+        do {
+            try ChatBox.write(call.getString("json") ?? "", to: "groups.json")
+            call.resolve()
+        } catch {
+            call.reject(error.localizedDescription)
+        }
+    }
+
+    /// The way JavaScript tells time.
+    private static func milliseconds(_ date: Date) -> Int { Int((date.timeIntervalSince1970 * 1000).rounded()) }
+
     // MARK: Widgets
 
     @objc func writeBoard(_ call: CAPPluginCall) {
@@ -424,11 +509,14 @@ final class PhonePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
-/// Alerts from connected friends. Capacitor passes these on.
+/// Alerts from connected friends and shared groups. Capacitor passes these on.
 extension PhonePlugin: NotificationHandlerProtocol {
     /// One came in while the app is open: show it, and take in what it's about.
     func willPresent(notification: UNNotification) -> UNNotificationPresentationOptions {
         bridge?.eval(js: "window.onMail && window.onMail()")
+        // Watching that very group: it's about to show up right there.
+        if let page = bridge?.webView?.url?.fragment, let path = Mailbox.path(in: notification),
+           path.hasPrefix("group/"), page == "/\(path)" { return [] }
         return [.banner, .sound]
     }
 
@@ -443,7 +531,7 @@ extension PhonePlugin: NotificationHandlerProtocol {
 
     /// Where a tapped alert should lead. src/features/native.ts#goTo takes it from here.
     static func path(for response: UNNotificationResponse) -> String? {
-        Mailbox.uid(in: response.notification).map { "mail/\($0)" }
+        Mailbox.path(in: response.notification)
     }
 }
 
