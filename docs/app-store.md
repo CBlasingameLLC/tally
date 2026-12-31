@@ -84,19 +84,15 @@ did them, skip ahead.
 3. **EU trader status.** App Store Connect asks once per account. Selling in the
    U.S. only keeps your address, phone and email off EU product pages, but you
    still have to answer. It's a legal call that Apple leaves to you.
-4. **The website, on Cloudflare Pages (free).** Links to friends, the privacy
-   policy and the help page live there. Vercel's free plan is for non-commercial
-   use only, and an app that sells something is commercial.
-   - Merge the pull request first. Cloudflare builds `main`.
-   - <https://dash.cloudflare.com> > Workers & Pages > Create application > at the
-     bottom, continue to Pages > Import an existing Git repository > GitHub >
-     `CBlasingameLLC/tally` > Begin setup.
-   - Project name `spitshake`, production branch `main`, framework preset None,
-     build command `npm run build`, output directory `dist`, and an environment
-     variable `NODE_VERSION` = `22`. Save and Deploy.
-   - Put the address in `.env.native` and `.env.imessage`
-     (`VITE_SHARE_URL=https://spitshake.pages.dev`), then run
-     `npm --prefix native run sync` again.
+4. **The website, on Cloudflare (free).** Done: it's a Worker named `app` that
+   serves `main` at <https://app.spitshake.workers.dev>. Links to friends, the
+   privacy policy and the help page live there. Vercel's free plan is for
+   non-commercial use only, and an app that sells something is commercial.
+   - `wrangler.jsonc` tells Cloudflare to serve `dist` and nothing else. Without
+     it, Cloudflare tries to set up Vite itself and fails on version 5.
+   - The address is in `.env.native` and `.env.imessage`. Run
+     `npm --prefix native run sync` after changing it.
+   - The address can't change after release without breaking links already sent.
    - Keep tabs in the web version? They stay with the old address. Export a backup
      there and restore it in the app before turning Vercel off.
 
@@ -127,7 +123,7 @@ The name under the icon stays "Spitshake" either way.
 | Content rights | | **Yes, it has third-party content, and I have the rights** |
 | License agreement | | Apple's standard EULA |
 | Digital goods and services | | If it asks: Yes, and only through Apple In-App Purchase |
-| Privacy policy URL | | `https://spitshake.pages.dev/privacy.html` |
+| Privacy policy URL | | `https://app.spitshake.workers.dev/privacy.html` |
 
 Content rights is a yes because the art builds on Twemoji (CC BY 4.0, credited in
 Settings > About) and the sounds are public domain recordings.
@@ -283,8 +279,8 @@ apps' names aren't allowed.
 
 | Field | Value |
 | --- | --- |
-| Support URL | `https://spitshake.pages.dev/support.html` |
-| Marketing URL | `https://spitshake.pages.dev`, or empty |
+| Support URL | `https://app.spitshake.workers.dev/support.html` |
+| Marketing URL | `https://app.spitshake.workers.dev`, or empty |
 | Version | `1.0` |
 | Copyright | `2026 ` and your legal name, as Membership details shows it. The developer account is an individual one, so that name is also the seller on the App Store |
 | Routing app coverage file | Empty |

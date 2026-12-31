@@ -79,7 +79,7 @@ Two phones stay in step by **sending each other links**. There is no relay, and 
 - Links get opened twice, out of order, and by the wrong person. Every `receive*` function has to be safe to repeat, and has to refuse what the sender isn't entitled to say: only the person who's **owed** can confirm a payment or forgive a debt. Check `direction` before calling into `features/payments/shared.ts`.
 - `Settings.myUid` identifies this install; `Person.remoteUid` remembers who sent a link (`features/identity.ts`). The matching debt on both phones shares one `Debt.uid`. No `uid` = only I know about it.
 - `spitshake://open/<code>` opens the same message in the app; Swift hands the path to `features/native.ts#goTo`, which allows only `unlock` and `open/tab1-…`.
-- `lib/shareLink.ts`: on the web the link points at the page's own origin. The iPhone builds have no public address, so `.env.native` and `.env.imessage` set `VITE_SHARE_URL`; without it, messages carry a code to paste under + → Open a link.
+- `lib/shareLink.ts`: on the web the link points at the page's own origin. The iPhone builds have no public address, so `.env.native` and `.env.imessage` set `VITE_SHARE_URL` (the site on Cloudflare, which `wrangler.jsonc` describes); without it, messages carry a code to paste under + → Open a link.
 
 **Deals** (`lib/deal.ts`, `features/deals`) are negotiations: rounds of terms, whose move it is, then agreed or declined. They touch **no balance** until both sides agree, then become an ordinary `Debt`. An existing debt can be put to the other person (`proposeDebt`) as long as it has no payments yet.
 

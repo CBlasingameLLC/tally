@@ -1,0 +1,7 @@
+// The website on Cloudflare (https://app.spitshake.workers.dev). It only serves
+// the built files; there is no server code, and nothing here should add any.
+{
+  "name": "app",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" }
+}

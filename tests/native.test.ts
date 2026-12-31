@@ -99,4 +99,11 @@ describe("the iPhone project", () => {
     const sounds = files.filter((f) => f.endsWith(".wav")).map((f) => f.replace(".wav", ""));
     expect(sounds.sort()).toEqual(Object.keys(FEELS).sort());
   });
+
+  it("sends links from the app and from Messages to the same website", () => {
+    const address = (file: string) => read(file).match(/^VITE_SHARE_URL=(.+)$/m)?.[1];
+    const worker = read("wrangler.jsonc").match(/"name": "(.+)"/)?.[1];
+    expect(address(".env.native")).toMatch(new RegExp(`^https://${worker}\\.[a-z0-9-]+\\.workers\\.dev$`));
+    expect(address(".env.imessage")).toBe(address(".env.native"));
+  });
 });
